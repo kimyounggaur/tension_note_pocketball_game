@@ -30,6 +30,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .cell.is-avoid{border:1px dashed var(--avoid);color:var(--avoid);text-decoration:line-through}
 .cell.is-call{outline:2px solid var(--brass);outline-offset:-2px;color:var(--text)}
 .cell.is-off{opacity:.35}
+.cell.is-lit{border-color:#fff}
+.cell.is-lit.is-tone{background:#b9f6e4}
+.cell.is-lit.is-tens{background:#dfe7ff}
 .msg{font-size:12px;line-height:15px;height:46px;max-height:46px;overflow:hidden;flex:none;padding:0 2px}
 .stage{flex:1 1 0;min-height:0;display:flex;gap:6px}
 .play{flex:1 1 0;min-width:0;position:relative}
@@ -60,6 +63,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .stagebtn{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;height:46px;flex:none;text-align:left;font-size:14px}
 .stagebtn .sn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stagebtn .marks{font-size:12px;color:var(--muted);white-space:nowrap}
+.stamp{display:inline-block}
+.stamp.is-new{animation:stamp-pop .6s ease-out 1}
+@keyframes stamp-pop{0%{transform:scale(1)}40%{transform:scale(1.3)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.stamp.is-new{animation:none}}
 .stagebtn.is-lock{opacity:.6}
 .sheet-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;flex:none}
 .sheet-row .btn{font-size:12px;line-height:15px}
@@ -2085,6 +2092,7 @@ const S = {
   mode: 'boot', stage: 1, plan: null, mid: null, model: null, fst: null, repeat: false,
   balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: false,
   shot: null, msg: '', cand: null, pick: null, speed: 1, last: null, lastEnd: null, lastConfirm: null, stageMsg: '',
+  stampPop: 0,   /* 도장을 받은 단: 다음에 지도를 그릴 때 「도장」 글이 한 번 커진다 */
 };
 function setState(next) {
   if (!(FLOWMAP[S.mode] || []).includes(next)) throw new Error('전이 불가: ' + S.mode + ' → ' + next);
@@ -2104,6 +2112,7 @@ const unlockedStage = (n) => S.openAll || FLOW.unlocked(n, SAVE.records);
 function openMap() {
   cancelGroup();
   stopPad();
+  clearReveal();
   S.shot = null;
   renderMap();
   setState('map');
@@ -2144,6 +2153,7 @@ function firstHint(m) {
 function startMission(id) {
   cancelGroup();
   stopPad();
+  clearReveal();
   const seed = SEEDS.byId(id);
   S.mid = id;
   S.model = FLOW.buildModel(seed);
@@ -2160,7 +2170,9 @@ function startMission(id) {
 function stageEnd() {
   const n = S.plan.stage;
   S.plan = null;
-  S.stageMsg = n + '단을 마쳤어요. ' + (FLOW.stamp(n, SAVE.records) ? '도장을 받았어요.' : '도장은 ●가 ' + FLOW.stampNeed(n) + '개 이상일 때예요.');
+  const stamped = FLOW.stamp(n, SAVE.records);
+  S.stageMsg = n + '단을 마쳤어요. ' + (stamped ? '도장을 받았어요.' : '도장은 ●가 ' + FLOW.stampNeed(n) + '개 이상일 때예요.');
+  S.stampPop = stamped ? n : 0;
   openMap();
 }
 
@@ -2253,6 +2265,7 @@ function launch(res, help, shot) {
   };
   setState('rolling');
   scheduleShot(S.shot);
+  rv = planReveal(S.shot, out);
   return S.last;
 }
 function fire(angle, power, spin) {
@@ -2440,6 +2453,7 @@ function paint() {
 let lastCand = '';
 function loop() {
   if (S.mode === 'rolling') advance();
+  tickReveal();
   if (S.mode === 'play') {
     updateCand();
     const k = S.cand ? callLabel(S.cand) : '';
@@ -2457,6 +2471,40 @@ for (let n = 1; n <= 15; n++) {
   d.setAttribute('data-n', String(n));
   d.textContent = String(n);
   ladder.appendChild(d);
+}
+/* ---------- 연출(P23): 화음 공개 때 사다리 칸이 차례로 밝아진다 ---------- */
+/* 도장의 연출은 CSS(.stamp.is-new)이고, prefers-reduced-motion이면 둘 다 하지 않는다. 공의 굴림은 게임이라 그대로 둔다. */
+const reduceMq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reduceMotion = () => !!(reduceMq && reduceMq.matches);
+const LIT_GAP = 0.03;   /* 칸이 밝아지는 간격: 소리의 화음 공개(playMusic의 reveal)와 같다 */
+const LIT_LEN = 0.3;    /* 한 칸이 밝게 있는 시간 */
+let lit = new Set();    /* 지금 밝은 칸의 공 번호 */
+let rv = null;          /* { sh, steps: [{ n, on, off }] }: 시각은 그 샷의 시계(shotTime)로 잰다 */
+function planReveal(sh, out) {
+  const r = out.st.reveal;
+  if (!r || reduceMotion()) return null;
+  const steps = [];
+  out.st.made.forEach((n) => {
+    const i = r.roles.indexOf(TP.ball(S.model.table, n, 0).role);
+    if (i >= 0) steps.push({ n, on: r.t + i * LIT_GAP, off: r.t + i * LIT_GAP + LIT_LEN });
+  });
+  return steps.length ? { sh, steps } : null;
+}
+function setLit(next) {
+  if (next.size === lit.size && [...next].every((n) => lit.has(n))) return;
+  lit = next;
+  ladder.querySelectorAll('.cell').forEach((c) => c.classList.toggle('is-lit', lit.has(+c.getAttribute('data-n'))));
+}
+function clearReveal() { rv = null; setLit(new Set()); }
+function tickReveal() {
+  if (!rv) return;
+  if (S.mode !== 'rolling' && S.mode !== 'end') { clearReveal(); return; }
+  const t = shotTime(rv.sh);
+  const now = new Set();
+  let pending = false;
+  rv.steps.forEach((s) => { if (t < s.off) pending = true; if (t >= s.on && t < s.off) now.add(s.n); });
+  setLit(now);
+  if (!pending) rv = null;
 }
 const marksOf = (n) => FLOW.stageIds(n).map((id) => (SAVE.records[id] ? SAVE.records[id].mark : '○')).join('');
 function renderMain() {
@@ -2488,6 +2536,7 @@ function renderUi() {
       cls += b.slot === 'tension' ? ' is-tens' : ' is-tone';
     }
     if (call && call.balls.includes(n)) cls += ' is-call';
+    if (lit.has(n)) cls += ' is-lit';
     c.className = cls;
   });
   [['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).setAttribute('aria-pressed', String(S.spin === v)));
@@ -2501,6 +2550,8 @@ function renderUi() {
 }
 function renderMap() {
   const box = $('stages');
+  const pop = S.stampPop;   /* 한 번만 쓴다: 지도를 다시 그려도 두 번 커지지 않는다 */
+  S.stampPop = 0;
   box.textContent = '';
   SEEDS.STAGES.forEach((st) => {
     const b = document.createElement('button');
@@ -2510,7 +2561,14 @@ function renderMap() {
     b.setAttribute('data-stage', String(st.n));
     const nm = document.createElement('span'); nm.className = 'sn'; nm.textContent = st.n + '단 ' + st.name;
     const mk2 = document.createElement('span'); mk2.className = 'marks';
-    mk2.textContent = open ? marksOf(st.n) + (FLOW.stamp(st.n, SAVE.records) ? ' 도장' : '') : '앞 단을 마치면 열려요';
+    mk2.textContent = open ? marksOf(st.n) : '앞 단을 마치면 열려요';
+    if (open && FLOW.stamp(st.n, SAVE.records)) {
+      const sp = document.createElement('span');
+      sp.className = 'stamp' + (pop === st.n ? ' is-new' : '');
+      sp.textContent = '도장';
+      mk2.appendChild(document.createTextNode(' '));
+      mk2.appendChild(sp);
+    }
     b.appendChild(nm); b.appendChild(mk2);
     b.addEventListener('click', () => openIntro(st.n));
     box.appendChild(b);
@@ -2767,6 +2825,8 @@ if (TEST) window.__spike = {
   },
   setSpin, pressMain, fire, help: requestHelp, next: nextMission,
   skip() { if (S.mode === 'rolling') finishShot(); return S.mode; },
+  reveal() { return rv ? { t0: rv.sh.t0, mode: rv.sh.mode, steps: rv.steps.map((s) => ({ n: s.n, on: s.on, off: s.off })) } : null; },
+  lit() { return Array.from(lit).sort((a, b) => a - b); },
   speed(k) { S.speed = k; },
   ballXY(id) { const b = S.balls.find((x) => x.id === id); const m = tbl.getScreenCTM(); if (!b || !m) return null; const p = tbl.createSVGPoint(); p.x = b.x; p.y = b.y; const q = p.matrixTransform(m); return [q.x, q.y]; },
   openMap, openIntro, beginStage,
