@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .btn{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:44px;min-width:44px;padding:0 6px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;word-break:keep-all}
 .btn:focus-visible,.power:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .btn[aria-pressed="true"]{border-color:var(--brass);background:#2e3646;color:#fff}
-.btn:disabled{color:var(--muted);cursor:default;opacity:1}
+.btn:disabled,.btn[aria-disabled="true"]{color:var(--muted);cursor:default;opacity:1}
 .top{display:flex;gap:4px;height:52px;flex:none}
 .top .btn{height:52px;font-size:12px}
 #btn-map{width:48px;font-weight:700}
@@ -34,10 +34,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .cell.is-lit.is-tone{background:#b9f6e4}
 .cell.is-lit.is-tens{background:#dfe7ff}
 .msg{font-size:12px;line-height:15px;height:46px;max-height:46px;overflow:hidden;flex:none;padding:0 2px}
-.stage{flex:1 1 0;min-height:0;display:flex;gap:6px}
-.play{flex:1 1 0;min-width:0;position:relative}
+.stage{flex:1 1 0;min-height:0;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 56px;grid-template-rows:minmax(0,1fr) 52px;gap:4px 6px}
+.play{grid-column:1;grid-row:1;min-width:0;position:relative}
 #tbl{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none}
-.side{width:56px;flex:none;display:flex;flex-direction:column;gap:4px}
+.side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:4px}
 .power{flex:1 1 0;min-height:90px;position:relative;border:1px solid var(--line);border-radius:10px;background:#0f1218;touch-action:none;overflow:hidden;cursor:ns-resize}
 .power[aria-disabled="true"]{opacity:.45;cursor:default}
 .pfill{position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(#e0b04a,#b9792b)}
@@ -46,13 +46,20 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .spin{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;height:44px;width:100%;padding:0;flex:none}
 .spin .sym{font-size:16px;font-weight:700}
 .spin .lab{font-size:12px}
-.foot{height:52px}
+.foot{grid-column:1/3;grid-row:2;height:52px}
 .foot .btn{height:52px}
 #btn-fine-l,#btn-fine-r{width:56px;font-size:12px}
 #btn-main{flex:1 1 0;min-width:0;font-weight:700;font-size:15px}
 #btn-main.is-go{background:var(--brass);border-color:var(--brass);color:#1a1204}
 .selftest{font-size:12px;color:var(--muted);height:16px;flex:none;text-align:right;white-space:nowrap;overflow:hidden;line-height:16px}
 [data-mode="rolling"] .side,[data-mode="rolling"] .foot{opacity:.55}
+/* 화면 읽기용(P24): 눈에는 감추고 자리를 차지하지 않는다. 단추는 초점을 받으면 판 아래쪽에 띠로 보인다. */
+.sr,.srbtn{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);border:0;white-space:nowrap}
+#balls{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none}
+#balls[hidden]{display:none}
+.srbtn{font:inherit;color:var(--text)}
+.srbtn:focus{width:auto;height:auto;min-height:44px;margin:0;padding:4px 12px;overflow:visible;clip:auto;clip-path:none;white-space:normal;text-align:center;font-weight:700;background:#0e1015;border:2px solid var(--brass);border-radius:10px;outline:none;z-index:3;pointer-events:auto;left:6px;right:6px;bottom:6px}
+#btn-fire:focus{right:62px;bottom:62px}
 .sheet{position:absolute;left:0;right:0;top:0;bottom:0;z-index:5;background:#0e1015;display:flex;flex-direction:column;gap:6px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));overflow:hidden;padding-top:calc(10px + env(safe-area-inset-top))}
 .sheet[hidden]{display:none}
 .sheet h2{margin:0;font-size:17px;line-height:24px}
@@ -77,6 +84,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .endline{font-size:13px;line-height:19px;color:var(--muted)}
 #btn-sound-map{display:none}
 [data-compact="1"] #app{gap:2px}
+[data-compact="1"] .stage{row-gap:2px}
 [data-compact="1"] .top{height:44px}
 [data-compact="1"] .top .btn{height:44px}
 [data-compact="1"] .card{padding:0 8px}
@@ -90,29 +98,31 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 <body data-mode="boot">
 <div id="app">
   <div class="top">
-    <button class="btn" id="btn-map" type="button" aria-label="단 고르기">지도</button>
+    <button class="btn" id="btn-map" type="button" aria-label="지도, 단 고르기">지도</button>
     <div class="card" id="card"><div class="cmeta" id="cmeta"></div><div class="cq" id="cq"></div></div>
   </div>
-  <div class="ladder" id="ladder" aria-label="공 번호 1부터 15까지"></div>
+  <div class="ladder" id="ladder" role="img" aria-label="공 번호 1부터 15까지"></div>
   <div class="msg" id="msg" aria-live="polite"></div>
+  <div class="sr" id="sr-say" aria-live="polite"></div>
   <div class="stage">
-    <div class="play"><svg id="tbl" role="img" aria-label="포켓볼 판. 화면을 끌어서 공을 겨누고, 부르기를 누른 뒤 오른쪽 세기 막대를 아래로 당겼다 놓으면 쳐요"></svg></div>
+    <div class="play"><svg id="tbl" role="img" aria-label="포켓볼 판. 화면을 끌어서 공을 겨누고, 부르기를 누른 뒤 오른쪽 세기 막대를 아래로 당겼다 놓으면 쳐요. 끌기가 어려우면 판 아래 공 목록에서 공을 고르고, 주 단추로 부른 뒤 치기 단추를 눌러요"></svg><div id="balls" role="group" aria-label="공 목록" hidden></div></div>
+    <div class="row foot">
+      <button class="btn" id="btn-fine-l" type="button" aria-label="0.5° 왼쪽으로 돌리기">‹ 0.5°</button>
+      <button class="btn" id="btn-fine-r" type="button" aria-label="0.5° 오른쪽으로 돌리기">0.5° ›</button>
+      <button class="btn" id="btn-main" type="button">공을 겨눠요</button>
+    </div>
     <div class="side">
-      <div class="power" id="power" role="slider" tabindex="0" aria-label="세기. 공을 부른 뒤 아래로 당겼다 놓으면 쳐요" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><div class="pfill" id="pfill"></div><div class="pmark">세기</div><div class="plabel" id="plabel">50</div></div>
-      <button class="btn spin" id="btn-spin-up" type="button" aria-pressed="false" aria-label="밀어치기, 샤프 쪽"><span class="sym">♯</span><span class="lab">밀기</span></button>
-      <button class="btn spin" id="btn-spin-mid" type="button" aria-pressed="true" aria-label="스핀 없음"><span class="sym">○</span><span class="lab">중심</span></button>
-      <button class="btn spin" id="btn-spin-dn" type="button" aria-pressed="false" aria-label="끌어치기, 플랫 쪽"><span class="sym">♭</span><span class="lab">끌기</span></button>
+      <div class="power" id="power" role="slider" tabindex="0" aria-orientation="vertical" aria-label="세기. 공을 부른 뒤 아래로 당겼다 놓으면 쳐요" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="세기 50"><div class="pfill" id="pfill"></div><div class="pmark">세기</div><div class="plabel" id="plabel">50</div></div>
+      <button class="srbtn" id="btn-fire" type="button" aria-disabled="true">치기, 세기 50</button>
+      <button class="btn spin" id="btn-spin-up" type="button" aria-pressed="false" aria-label="밀기, 밀어치기 샤프 쪽"><span class="sym">♯</span><span class="lab">밀기</span></button>
+      <button class="btn spin" id="btn-spin-mid" type="button" aria-pressed="true" aria-label="중심, 스핀 없음"><span class="sym">○</span><span class="lab">중심</span></button>
+      <button class="btn spin" id="btn-spin-dn" type="button" aria-pressed="false" aria-label="끌기, 끌어치기 플랫 쪽"><span class="sym">♭</span><span class="lab">끌기</span></button>
       <button class="btn" id="btn-sound" type="button">소리 켜기</button>
     </div>
   </div>
-  <div class="row foot">
-    <button class="btn" id="btn-fine-l" type="button" aria-label="왼쪽으로 0.5도 돌리기">‹ 0.5°</button>
-    <button class="btn" id="btn-fine-r" type="button" aria-label="오른쪽으로 0.5도 돌리기">0.5° ›</button>
-    <button class="btn" id="btn-main" type="button">공을 겨눠요</button>
-  </div>
   <div class="selftest" id="selftest" hidden>검사 중</div>
-  <div class="sheet" id="sheet-map" hidden>
-    <h2>단 고르기</h2>
+  <div class="sheet" id="sheet-map" role="dialog" aria-modal="true" aria-labelledby="map-title" aria-describedby="stage-msg" hidden>
+    <h2 id="map-title">단 고르기</h2>
     <div class="grow" id="stages"></div>
     <div class="wipe" id="wipe-ask" hidden>
       <p>기록을 모두 지울까요?</p>
@@ -129,12 +139,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
       <button class="btn" id="btn-open" type="button" aria-pressed="false" hidden>모든 단 열림</button>
     </div>
   </div>
-  <div class="sheet" id="sheet-intro" hidden>
+  <div class="sheet" id="sheet-intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" aria-describedby="intro-lines" hidden>
     <h2 id="intro-title"></h2>
     <div class="grow" id="intro-lines"></div>
     <button class="btn go" id="btn-start" type="button">시작</button>
   </div>
-  <div class="sheet end" id="sheet-end" hidden>
+  <div class="sheet end" id="sheet-end" role="dialog" aria-labelledby="end-title" aria-describedby="msg end-theory end-hand" hidden>
     <div class="endmark" id="end-mark"></div>
     <p id="end-title"></p>
     <div class="endline" id="end-theory"></div>
@@ -2096,9 +2106,11 @@ const S = {
 };
 function setState(next) {
   if (!(FLOWMAP[S.mode] || []).includes(next)) throw new Error('전이 불가: ' + S.mode + ' → ' + next);
+  const prev = S.mode;
   S.mode = next;
   document.body.setAttribute('data-mode', next);
   renderUi();
+  moveFocus(prev, next);
   if (pendingHash !== null && next !== 'rolling') { const h = pendingHash; pendingHash = null; queueMicrotask(() => routeTo(h)); }
   else if (!routing) syncAddr(false);
 }
@@ -2166,6 +2178,7 @@ function startMission(id) {
   updateCand();
   setState('play');
   startPad();
+  sayMission();
 }
 function stageEnd() {
   const n = S.plan.stage;
@@ -2354,6 +2367,7 @@ const objLine = mk('line', { stroke: 'rgba(224,176,74,0.95)', 'stroke-width': 0.
 const ringG = mk('g', null, tbl);
 const rings = [0, 1, 2, 3].map(() => mk('circle', { r: 0.78, fill: 'none', stroke: '#f2d58a', 'stroke-width': 0.12, 'stroke-dasharray': '0.32 0.18' }, ringG));
 const pickRing = mk('circle', { r: 0.72, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.07 }, ringG);
+const focusRings = [0, 1, 2].map(() => mk('circle', { r: 0.92, fill: 'none', stroke: '#e0b04a', 'stroke-width': 0.1 }, ringG));
 const ballLayer = mk('g', null, tbl);
 const nodes = {};
 for (let id = 0; id <= 15; id++) {
@@ -2424,6 +2438,11 @@ function paint() {
   });
   const pk = S.mode === 'play' && !called && S.cand && S.cand.balls.length === 1 ? S.balls.find((x) => x.id === S.cand.balls[0]) : null;
   pickRing.style.display = pk ? '' : 'none';
+  focusRings.forEach((rg, i) => {
+    const fb = S.mode === 'play' && ringIds[i] !== undefined ? S.balls.find((x) => x.id === ringIds[i]) : null;
+    rg.style.display = fb ? '' : 'none';
+    if (fb) { rg.setAttribute('cx', fb.x.toFixed(3)); rg.setAttribute('cy', fb.y.toFixed(3)); }
+  });
   if (pk) { pickRing.setAttribute('cx', pk.x.toFixed(3)); pickRing.setAttribute('cy', pk.y.toFixed(3)); }
   const c = cueBall();
   const aiming = S.mode === 'play' && !!c;
@@ -2506,16 +2525,106 @@ function tickReveal() {
   setLit(now);
   if (!pending) rv = null;
 }
+/* ---------- 접근성(P24): 화면 읽기용 공 목록, 알림, 초점 옮기기, 시트 뒤 가리기 ---------- */
+/* 눈에 보이는 배치와 크기는 바꾸지 않는다. 감춘 단추는 자리를 차지하지 않고, 초점을 받으면 판 아래쪽에 띠로 보인다. */
+const srSay = $('sr-say');
+const say = (t) => { srSay.textContent = ''; srSay.appendChild(document.createTextNode(t)); };
+const ballsBox = $('balls');
+let ballSig = '';
+let ringIds = [];   /* 공 목록에서 초점을 받은 공(콤비네이션은 줄의 공들): 판에 고리로 보인다 */
+const SIDE_NAME = ['왼쪽', '오른쪽'];
+function lineText(side, ln) {
+  const head = SIDE_NAME[side] + ' 줄 ' + ln[0] + '번';
+  if (ln.length === 1) return head;
+  if (ln.length === 2) return head + '에서 ' + ln[1] + '번';
+  return head + '에서 ' + ln.slice(1, -1).join('번, ') + '번을 거쳐 ' + ln[ln.length - 1] + '번';
+}
+function listItems() {
+  if (S.mode !== 'play' || !S.model || !cueBall()) return [];
+  if (S.model.ask === 'combo') return S.model.lines.map((ln, side) => ({ key: 'L' + side, side, ids: ln.slice(), label: lineText(side, ln) }));
+  return S.balls.filter((b) => b.id !== 0).map((b) => b.id).sort((x, y) => x - y).map((id) => ({ key: 'B' + id, id, ids: [id], label: id + '번 공 고르기' }));
+}
+/* 화면에서 공을 누른 것과 같은 처리: 공을 고르고 그 공을 겨눈다. 콤비네이션은 줄 방향을 겨눈다. */
+function pickFromList(it) {
+  if (S.mode !== 'play' || !cueBall()) return;
+  if (it.side !== undefined) { S.pick = null; S.aim = P.lineAngle(it.side); }
+  else {
+    const b = S.balls.find((x) => x.id === it.id);
+    if (!b) return;
+    S.pick = b.id;
+    aimTo([b.x, b.y]);
+  }
+  updateCand();
+  renderMain();
+  say((it.side !== undefined ? it.label + '을 겨눴어요' : it.id + '번 공을 골랐어요') + '. 주 단추: ' + mainState().label + '.');
+}
+function syncBalls() {
+  const items = listItems();
+  ballsBox.hidden = items.length === 0;
+  const sig = items.length ? S.mid + '|' + items.map((x) => x.key + ':' + x.label).join(',') : '';
+  if (sig === ballSig) return;
+  ballSig = sig;
+  const had = ballsBox.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+  ballsBox.textContent = '';
+  ringIds = [];
+  items.forEach((it) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'srbtn';
+    b.setAttribute('data-key', it.key);
+    b.textContent = it.label;
+    b.addEventListener('click', () => pickFromList(it));
+    b.addEventListener('focus', () => { ringIds = it.ids; });
+    b.addEventListener('blur', () => { ringIds = []; });
+    ballsBox.appendChild(b);
+  });
+  if (had !== null) { const again = ballsBox.querySelector('[data-key="' + had + '"]') || ballsBox.firstChild; if (again) again.focus({ preventScroll: true }); }
+}
+/* 시트가 판 전체를 덮을 때는 뒤쪽 칸을 가린다(Tab과 화면 읽기가 못 들어간다). 끝 카드는 아래쪽만 덮으므로 거기 걸친 칸만 가린다. */
+let inertKey = '';
+const HAS_INERT = 'inert' in HTMLElement.prototype;   /* 없는 구형 브라우저는 시트가 판 전체를 덮을 때만 visibility로 감춘다(시트가 불투명이라 눈에는 같다) */
+function syncInert() {
+  const k = S.mode === 'map' || S.mode === 'intro' ? 'cover' : S.mode === 'end' ? 'end' : 'none';
+  if (k === inertKey) return;
+  inertKey = k;
+  document.querySelectorAll('.top, #ladder, #msg, #selftest, .play').forEach((el) => { el.inert = k === 'cover'; if (!HAS_INERT) el.style.visibility = k === 'cover' ? 'hidden' : ''; });
+  document.querySelectorAll('.side, .foot').forEach((el) => { el.inert = k !== 'none'; if (!HAS_INERT) el.style.visibility = k === 'cover' ? 'hidden' : ''; });
+}
+/* 시트가 열리면 시트의 첫 단추로, 임무가 시작되면 맨 위(지도 단추)로 초점을 옮긴다. 처음 페이지를 열 때는 옮기지 않는다. */
+function moveFocus(prev, next) {
+  if (prev === 'boot') return;
+  let el = null;
+  if (next === 'map') el = document.querySelector('#stages .stagebtn');
+  else if (next === 'intro') el = $('btn-start');
+  else if (next === 'end') el = $('btn-next');
+  else if (next === 'play' && prev !== 'play' && prev !== 'rolling') el = $('btn-map');
+  if (el) { try { el.focus({ preventScroll: true }); } catch (x) { /* 무시 */ } }
+}
+function sayMission() {
+  const m = S.model;
+  const ids = FLOW.stageIds(m.stage);
+  const card = FLOW.card(m);
+  say(m.stage + '단 ' + (ids.indexOf(m.id) + 1) + '번째 임무. ' + card + (/[.!?]$/.test(card) ? '' : '.') + ' 아래 목록에서 ' + (m.ask === 'combo' ? '줄' : '공') + '을 골라요.');
+}
+function ladderText() {
+  const m = S.model;
+  if (!m) return '공 번호 1부터 15까지';
+  const made = S.fst ? S.fst.made : [];
+  const call = S.fst ? (S.fst.fix || S.fst.call) : null;
+  const list = (a) => (a.length ? a.join('번, ') + '번' : '없음');
+  return '공 번호 1부터 15까지. 이번 임무의 공: ' + list(m.balls.slice().sort((x, y) => x - y)) + '. 넣은 공: ' + list(made) + '. 부른 공: ' + (call ? list(call.balls) : '없음') + '.';
+}
 const marksOf = (n) => FLOW.stageIds(n).map((id) => (SAVE.records[id] ? SAVE.records[id].mark : '○')).join('');
 function renderMain() {
   const ms = mainState();
   const b = $('btn-main');
   b.textContent = ms.label;
-  b.disabled = !ms.go;
+  b.setAttribute('aria-disabled', String(!ms.go));   /* disabled는 Tab이 건너뛴다. 초점은 받게 두고 읽는 쪽에 "사용할 수 없음"만 알린다 */
   b.classList.toggle('is-go', ms.go);
   b.setAttribute('data-kind', ms.kind);
-  const pw = $('power');
-  pw.setAttribute('aria-disabled', String(!(S.mode === 'play' && S.fst && S.fst.call)));
+  const live = String(!(S.mode === 'play' && S.fst && S.fst.call));
+  $('power').setAttribute('aria-disabled', live);
+  $('btn-fire').setAttribute('aria-disabled', live);
 }
 function renderUi() {
   const m = S.model;
@@ -2544,7 +2653,13 @@ function renderUi() {
   $('pfill').style.height = pct + '%';
   $('plabel').textContent = String(pct);
   $('power').setAttribute('aria-valuenow', String(pct));
+  $('power').setAttribute('aria-valuetext', '세기 ' + pct);
+  $('btn-fire').textContent = '치기, 세기 ' + pct;
   ['map', 'intro', 'end'].forEach((k) => { $('sheet-' + k).hidden = S.mode !== k; });
+  syncInert();
+  syncBalls();
+  const lt = ladderText();
+  if (ladder.getAttribute('aria-label') !== lt) ladder.setAttribute('aria-label', lt);
   renderMain();
   syncSound();
 }
@@ -2573,7 +2688,7 @@ function renderMap() {
     b.addEventListener('click', () => openIntro(st.n));
     box.appendChild(b);
   });
-  if (S.stageMsg) { const p = document.createElement('p'); p.textContent = S.stageMsg; box.appendChild(p); }
+  if (S.stageMsg) { const p = document.createElement('p'); p.id = 'stage-msg'; p.textContent = S.stageMsg; box.appendChild(p); }
   $('btn-assist').setAttribute('aria-pressed', String(S.assist));
   $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
   $('btn-bgm').setAttribute('aria-pressed', String(A.bgm));
@@ -2680,7 +2795,16 @@ pw.addEventListener('pointercancel', endPw(true));
 [['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).addEventListener('click', () => setSpin(v)));
 $('btn-fine-l').addEventListener('click', () => nudge(-0.5));
 $('btn-fine-r').addEventListener('click', () => nudge(0.5));
-$('btn-main').addEventListener('click', () => pressMain());
+$('btn-main').addEventListener('click', () => {
+  const ms = pressMain();
+  if (ms && !ms.go) say(ms.kind === 'called' ? '이미 불렀어요. 세기 막대나 치기 단추로 쳐요.' : '먼저 공 목록에서 ' + (S.model && S.model.ask === 'combo' ? '줄' : '공') + '을 골라요.');
+});
+$('btn-fire').addEventListener('click', () => {
+  if (S.mode !== 'play') return;
+  if (!S.fst || !S.fst.call) { say('먼저 주 단추로 불러요.'); return; }
+  if (S.power < P.MIN_POWER) { say('세기가 약해요. 세기를 올려요.'); return; }
+  requestFire();
+});
 $('btn-map').addEventListener('click', () => { if (S.mode !== 'rolling') openMap(); });
 $('btn-start').addEventListener('click', () => beginStage());
 $('btn-next').addEventListener('click', () => nextMission());
@@ -2710,6 +2834,7 @@ $('btn-sound-map').addEventListener('click', toggleSound);
 window.addEventListener('keydown', (e) => {
   if (e.target && e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
   if (e.key === 'Escape' && S.mode === 'map' && !$('wipe-ask').hidden) { askWipe(false); $('btn-wipe').focus(); e.preventDefault(); return; }
+  if (e.key === 'Escape' && S.mode === 'intro') { openMap(); e.preventDefault(); return; }
   if (S.mode === 'map' && /^[1-7]$/.test(e.key)) { openIntro(+e.key); e.preventDefault(); return; }
   if (S.mode === 'intro' && e.key === 'Enter') { beginStage(); e.preventDefault(); return; }
   if (S.mode === 'end' && e.key === 'Enter') { nextMission(); e.preventDefault(); return; }
@@ -2718,6 +2843,8 @@ window.addEventListener('keydown', (e) => {
     case 'ArrowRight': nudge(e.shiftKey ? 3 : 0.5); break;
     case 'ArrowUp': if (S.mode === 'play') setPower(S.power + 0.05); break;
     case 'ArrowDown': if (S.mode === 'play') setPower(S.power - 0.05); break;
+    case 'PageUp': if (S.mode === 'play') setPower(S.power + 0.2); break;
+    case 'PageDown': if (S.mode === 'play') setPower(S.power - 0.2); break;
     case 'Enter': pressMain(); break;
     case ' ': requestFire(); break;
     case 'z': setSpin(1); break;
@@ -2792,7 +2919,7 @@ if (TEST) window.__spike = {
   info() {
     const m = tbl.getScreenCTM();
     return {
-      mode: S.mode, mid: S.mid, stage: S.stage, aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
+      mode: S.mode, mid: S.mid, stage: S.stage, aim: S.aim, power: S.power, spin: S.spin, assist: S.assist, pick: S.pick,
       cand: S.cand, call: S.fst ? S.fst.call : null, fix: S.fst ? S.fst.fix : null, misses: S.fst ? S.fst.misses : 0,
       done: S.fst ? S.fst.done : false, clean: S.fst ? S.fst.clean : null, made: S.fst ? S.fst.made : [],
       stack: S.fst && S.model ? TP.stackName(S.model.table, S.fst.stack) : '', main: mainState(),
