@@ -2039,10 +2039,8 @@ const VIEW2D = (() => {
 (() => {
 'use strict';
 const $ = (id) => document.getElementById(id);
-const NS = 'http://www.w3.org/2000/svg';
 const P = PHYS;
 const COLORS = { 1: '#f6c700', 2: '#0b4ea2', 3: '#d42b1e', 4: '#5b2a86', 5: '#f07d00', 6: '#0d6e3f', 7: '#7c211a', 8: '#191919' };
-const DARK_NUM = { 1: true, 5: true };
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
 
 /* ---------- 저장: localStorage, 막히면 메모리로 이어 간다 ---------- */
@@ -2512,137 +2510,25 @@ function finishMission() {
 }
 
 /* 텐션포켓볼 스파이크 2 — 앱 3/3: 판 그림, 화면 글자, 입력, 자가검사, 시작 */
-const tbl = $('tbl');
-const mk = (tag, attrs, parent) => {
-  const el = document.createElementNS(NS, tag);
-  for (const k of Object.keys(attrs || {})) el.setAttribute(k, String(attrs[k]));
-  if (parent) parent.appendChild(el);
-  return el;
-};
-tbl.setAttribute('viewBox', [-P.PAD - 0.2, -P.PAD - 0.2, P.W + 2 * P.PAD + 0.4, P.H + 2 * P.PAD + 0.4].join(' '));
-const defs = mk('defs', null, tbl);
-const feltG = mk('radialGradient', { id: 'felt', cx: 0.5, cy: 0.5, r: 0.75 }, defs);
-mk('stop', { offset: 0, 'stop-color': '#12805a' }, feltG);
-mk('stop', { offset: 1, 'stop-color': '#0b5a3f' }, feltG);
-const shineG = mk('radialGradient', { id: 'shine', cx: 0.38, cy: 0.34, r: 0.7 }, defs);
-mk('stop', { offset: 0, 'stop-color': '#ffffff', 'stop-opacity': 0.42 }, shineG);
-mk('stop', { offset: 0.45, 'stop-color': '#ffffff', 'stop-opacity': 0 }, shineG);
-mk('stop', { offset: 1, 'stop-color': '#000000', 'stop-opacity': 0.3 }, shineG);
-mk('rect', { x: -P.PAD, y: -P.PAD, width: P.W + 2 * P.PAD, height: P.H + 2 * P.PAD, rx: 0.55, fill: '#5a3820', stroke: '#3b2412', 'stroke-width': 0.08 }, tbl);
-mk('rect', { x: 0, y: 0, width: P.W, height: P.H, fill: 'url(#felt)' }, tbl);
-P.POCKETS.forEach(([px, py]) => mk('circle', { cx: px, cy: py, r: 0.74, fill: '#04060a' }, tbl));
-
-const aimG = mk('g', null, tbl);
-const stick = mk('line', { stroke: '#d9b27a', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
-const tip = mk('line', { stroke: '#2a6fb0', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
-const aimLine = mk('line', { stroke: 'rgba(255,255,255,0.75)', 'stroke-width': 0.07, 'stroke-dasharray': '0.3 0.25' }, aimG);
-const ghost = mk('circle', { r: 0.5, fill: 'none', stroke: 'rgba(255,255,255,0.8)', 'stroke-width': 0.06 }, aimG);
-const objLine = mk('line', { stroke: 'rgba(224,176,74,0.95)', 'stroke-width': 0.08 }, aimG);
-const ringG = mk('g', null, tbl);
-const rings = [0, 1, 2, 3].map(() => mk('circle', { r: 0.78, fill: 'none', stroke: '#f2d58a', 'stroke-width': 0.12, 'stroke-dasharray': '0.32 0.18' }, ringG));
-const pickRing = mk('circle', { r: 0.72, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.07 }, ringG);
-const focusRings = [0, 1, 2].map(() => mk('circle', { r: 0.92, fill: 'none', stroke: '#e0b04a', 'stroke-width': 0.1 }, ringG));
-const ballLayer = mk('g', null, tbl);
-const nodes = {};
-for (let id = 0; id <= 15; id++) {
-  const g = mk('g', { class: 'ball' }, ballLayer);
-  g.style.display = 'none';
-  if (id === 0) mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
-  else if (id <= 8) mk('circle', { r: 0.5, fill: COLORS[TP.colorKey(id)] }, g);
-  else {
-    const cp = mk('clipPath', { id: 'band' + id }, defs);
-    mk('circle', { r: 0.5 }, cp);
-    mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
-    mk('rect', { x: -0.5, y: -0.34, width: 1, height: 0.68, fill: COLORS[TP.colorKey(id)], 'clip-path': 'url(#band' + id + ')' }, g);
-  }
-  mk('circle', { r: 0.5, fill: 'url(#shine)' }, g);
-  mk('circle', { r: 0.5, fill: 'none', stroke: '#f4f4ee', 'stroke-opacity': 0.8, 'stroke-width': 0.05 }, g);
-  if (id > 0) {
-    const tx = mk('text', { x: 0, y: 0.03, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 0.64, 'font-weight': 700, fill: DARK_NUM[TP.colorKey(id)] ? '#1a1204' : '#ffffff', 'font-family': FONT }, g);
-    tx.textContent = String(id);
-  }
-  nodes[id] = g;
+/* ---------- 화면 층: 장면(snap)을 그리기만 하고 상태를 바꾸지 않는다. 3D1 단계에서는 VIEW2D 하나다 ---------- */
+const host = document.querySelector('.play');
+let VIEW = null;
+function snap() {
+  const sh = S.shot;
+  return {
+    mode: S.mode, mid: S.mid, model: S.model, balls: S.balls,
+    shot: sh ? { key: sh, res: sh.res, t: shotTime(sh), help: sh.help, stackAfter: sh.out.st.stack } : null,
+    aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
+    called: S.fst ? (S.fst.fix || S.fst.call) : null, fixing: !!(S.fst && S.fst.fix), cand: S.cand, rings: ringIds,
+    table: S.model ? S.model.table : null, stack: S.fst ? S.fst.stack : null, combo: !!(S.model && S.model.ask === 'combo'),
+  };
 }
-const spinDot = mk('circle', { r: 0.11, fill: '#e0b04a' }, tbl);
-spinDot.style.display = 'none';
-
-function placeBall(id, x, y, sc) {
-  const n = nodes[id];
-  if (sc <= 0.001) { n.style.display = 'none'; return; }
-  n.style.display = '';
-  n.setAttribute('transform', 'translate(' + x.toFixed(3) + ' ' + y.toFixed(3) + ') scale(' + sc.toFixed(3) + ')');
+function useView(kind) {
+  if (VIEW) { try { VIEW.dispose(); } catch (e) { /* 무시 */ } VIEW = null; }
+  VIEW = VIEW2D.create(host, { colors: COLORS, font: FONT });
+  document.body.setAttribute('data-view', VIEW.kind);
 }
-function setLine(el, x1, y1, x2, y2) {
-  el.setAttribute('x1', x1.toFixed(3)); el.setAttribute('y1', y1.toFixed(3));
-  el.setAttribute('x2', x2.toFixed(3)); el.setAttribute('y2', y2.toFixed(3));
-}
-function ballsAt(t) {
-  const r = S.shot.res, out = [];
-  const f = Math.min(r.nF - 1, Math.max(0, t * 60));
-  const f0 = Math.floor(f), f1 = Math.min(r.nF - 1, f0 + 1), a = f - f0;
-  for (let i = 0; i < r.N; i++) {
-    const id = r.ids[i];
-    const pt = r.potT[id];
-    let x, y, sc = 1;
-    if (pt !== undefined && t >= pt) {
-      if (t >= pt + P.POT_T) continue;
-      sc = 1 - (t - pt) / P.POT_T;
-      x = r.potPos[id][0]; y = r.potPos[id][1];
-    } else {
-      const o0 = (f0 * r.N + i) * 2, o1 = (f1 * r.N + i) * 2;
-      x = r.frames[o0] + (r.frames[o1] - r.frames[o0]) * a;
-      y = r.frames[o0 + 1] + (r.frames[o1 + 1] - r.frames[o0 + 1]) * a;
-    }
-    out.push({ id, x, y, sc });
-  }
-  return out;
-}
-function paint() {
-  const rolling = S.mode === 'rolling' && !!S.shot;
-  const list = rolling ? ballsAt(shotTime(S.shot)) : S.balls.map((b) => ({ id: b.id, x: b.x, y: b.y, sc: 1 }));
-  const seen = {};
-  for (const b of list) { placeBall(b.id, b.x, b.y, b.sc); seen[b.id] = true; }
-  for (let id = 0; id <= 15; id++) if (!seen[id]) nodes[id].style.display = 'none';
-  const called = !rolling && S.fst ? (S.fst.fix || S.fst.call) : null;
-  rings.forEach((rg, i) => {
-    const id = called && called.balls[i];
-    const b = id && S.balls.find((x) => x.id === id);
-    rg.style.display = b ? '' : 'none';
-    if (b) { rg.setAttribute('cx', b.x.toFixed(3)); rg.setAttribute('cy', b.y.toFixed(3)); rg.setAttribute('stroke', S.fst.fix ? '#ffffff' : '#f2d58a'); }
-  });
-  const pk = S.mode === 'play' && !called && S.cand && S.cand.balls.length === 1 ? S.balls.find((x) => x.id === S.cand.balls[0]) : null;
-  pickRing.style.display = pk ? '' : 'none';
-  focusRings.forEach((rg, i) => {
-    const fb = S.mode === 'play' && ringIds[i] !== undefined ? S.balls.find((x) => x.id === ringIds[i]) : null;
-    rg.style.display = fb ? '' : 'none';
-    if (fb) { rg.setAttribute('cx', fb.x.toFixed(3)); rg.setAttribute('cy', fb.y.toFixed(3)); }
-  });
-  if (pk) { pickRing.setAttribute('cx', pk.x.toFixed(3)); pickRing.setAttribute('cy', pk.y.toFixed(3)); }
-  const c = cueBall();
-  const aiming = S.mode === 'play' && !!c;
-  aimG.style.display = aiming ? '' : 'none';
-  spinDot.style.display = aiming && S.spin !== 0 ? '' : 'none';
-  if (!aiming) return;
-  const rr = P.ray(S.balls, c, S.aim);
-  const pull = 0.9 + S.power * 2.2, ux = -rr.dx, uy = -rr.dy;
-  setLine(stick, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 9), c.y + uy * (pull + 9));
-  setLine(tip, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 0.35), c.y + uy * (pull + 0.35));
-  if (S.assist) {
-    setLine(aimLine, c.x, c.y, rr.gx, rr.gy);
-    ghost.style.display = rr.hit ? '' : 'none';
-    objLine.style.display = rr.hit ? '' : 'none';
-    if (rr.hit) {
-      ghost.setAttribute('cx', rr.gx.toFixed(3)); ghost.setAttribute('cy', rr.gy.toFixed(3));
-      setLine(objLine, rr.hit.x, rr.hit.y, rr.hit.x + rr.ox * 3, rr.hit.y + rr.oy * 3);
-    }
-  } else {
-    setLine(aimLine, c.x, c.y, c.x + rr.dx * 2.2, c.y + rr.dy * 2.2);
-    ghost.style.display = 'none';
-    objLine.style.display = 'none';
-  }
-  spinDot.setAttribute('cx', c.x.toFixed(3));
-  spinDot.setAttribute('cy', (c.y - S.spin * 0.22).toFixed(3));
-}
+function bootView() { useView('2d'); }
 let lastCand = '';
 function loop() {
   if (S.mode === 'rolling') advance();
@@ -2652,7 +2538,7 @@ function loop() {
     const k = S.cand ? callLabel(S.cand) : '';
     if (k !== lastCand) { lastCand = k; renderMain(); }
   }
-  paint();
+  VIEW.frame(snap(), performance.now());
   requestAnimationFrame(loop);
 }
 
@@ -2884,46 +2770,38 @@ function renderEnd(res) {
 }
 
 /* ---------- 입력: 화면 끌기(조준), 세기 막대, 단추, 키보드 ---------- */
-const toTable = (e) => {
-  const m = tbl.getScreenCTM();
-  if (!m) return null;
-  const p = tbl.createSVGPoint();
-  p.x = e.clientX; p.y = e.clientY;
-  const q = p.matrixTransform(m.inverse());
-  return [q.x, q.y];
-};
 function aimTo(q) {
   const c = cueBall();
   if (c && Math.hypot(q[0] - c.x, q[1] - c.y) >= 0.9) S.aim = Math.atan2(q[0] - c.x, -(q[1] - c.y));
 }
-// 공을 누르면 그 공을 고른다(가려 있어도 부를 수 있다). 끌면 겨누기만 한다.
-const nearestBall = (q) => {
-  let best = null, d = 0.85;
-  for (const b of S.balls) { if (b.id === 0) continue; const e = Math.hypot(b.x - q[0], b.y - q[1]); if (e < d) { d = e; best = b; } }
-  return best;
-};
+const wrapAngle = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+// 판 누르기: 공을 누르면 그 공을 고르고 겨눈다(가려 있어도 부를 수 있다). 끌면 겨누기만 한다.
+// 위에서 보는 화면(2D, 3D 위에서)은 손가락 쪽을 겨누고, 큐 뒤 화면은 가로로 끈 만큼 돌린다.
+const DRAG_RATE = 0.0032;   /* 큐 뒤: 1px에 0.0032rad(0.18°) */
 let dragAim = null;
-tbl.addEventListener('pointerdown', (e) => {
-  if (S.mode !== 'play' || !cueBall()) return;
-  const q = toTable(e);
-  if (!q) return;
-  dragAim = { x0: e.clientX, y0: e.clientY };
-  try { tbl.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
-  const b = S.model && S.model.ask !== 'combo' ? nearestBall(q) : null;
+host.addEventListener('pointerdown', (e) => {
+  if (S.mode !== 'play' || !cueBall() || !VIEW) return;
+  if (e.target.closest && e.target.closest('button')) return;
+  try { host.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
+  const id = S.model && S.model.ask !== 'combo' ? VIEW.pick(e.clientX, e.clientY, S.balls) : null;
+  const b = id !== null ? S.balls.find((x) => x.id === id) : null;
   S.pick = b ? b.id : null;
-  aimTo(b ? [b.x, b.y] : q);
+  if (b) aimTo([b.x, b.y]);
+  else if (VIEW.drag() === 'point') { const q = VIEW.toTable(e.clientX, e.clientY); if (q) aimTo(q); }
+  dragAim = { x0: e.clientX, y0: e.clientY, a0: S.aim, moved: false };
 });
-tbl.addEventListener('pointermove', (e) => {
+host.addEventListener('pointermove', (e) => {
   if (!dragAim || S.mode !== 'play') return;
-  if (Math.hypot(e.clientX - dragAim.x0, e.clientY - dragAim.y0) < 8) return;
+  if (!dragAim.moved && Math.hypot(e.clientX - dragAim.x0, e.clientY - dragAim.y0) < 8) return;
+  dragAim.moved = true;
   S.pick = null;
-  const q = toTable(e);
-  if (q) aimTo(q);
+  if (VIEW.drag() === 'rotate') S.aim = wrapAngle(dragAim.a0 + (e.clientX - dragAim.x0) * DRAG_RATE);
+  else { const q = VIEW.toTable(e.clientX, e.clientY); if (q) aimTo(q); }
 });
 const endAim = () => { dragAim = null; };
-tbl.addEventListener('pointerup', endAim);
-tbl.addEventListener('pointercancel', endAim);
-tbl.addEventListener('contextmenu', (e) => e.preventDefault());
+host.addEventListener('pointerup', endAim);
+host.addEventListener('pointercancel', endAim);
+host.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function setPower(p) { S.power = Math.max(0, Math.min(1, p)); renderUi(); }
 // 키보드로 공 고르기: 수구에서 본 각도 차례로 다음(e)·앞(q) 공을 고르고 그 공을 겨눈다.
@@ -3079,6 +2957,7 @@ if (TEST) {
 }
 
 /* ---------- 시작 ---------- */
+bootView();
 fitCompact();
 renderMap();
 routing = true;
@@ -3091,14 +2970,14 @@ requestAnimationFrame(loop);
 if (TEST) window.__spike = {
   version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF, A, PAD, duckPlan, padMidis,
   info() {
-    const m = tbl.getScreenCTM();
+    const vi = VIEW.info();
     return {
       mode: S.mode, mid: S.mid, stage: S.stage, aim: S.aim, power: S.power, spin: S.spin, assist: S.assist, pick: S.pick,
       cand: S.cand, call: S.fst ? S.fst.call : null, fix: S.fst ? S.fst.fix : null, misses: S.fst ? S.fst.misses : 0,
       done: S.fst ? S.fst.done : false, clean: S.fst ? S.fst.clean : null, made: S.fst ? S.fst.made : [],
       stack: S.fst && S.model ? TP.stackName(S.model.table, S.fst.stack) : '', main: mainState(),
       balls: S.balls.map((b) => ({ id: b.id, x: b.x, y: b.y })), msg: S.msg, card: $('cq').textContent, meta: $('cmeta').textContent,
-      scale: m ? m.a : 0, audioPending: A.group.size, audioState: A.ctx ? A.ctx.state : 'none', audioOn: A.on,
+      scale: vi.scale, view: vi, audioPending: A.group.size, audioState: A.ctx ? A.ctx.state : 'none', audioOn: A.on,
       last: S.last, lastEnd: S.lastEnd, lastConfirm: S.lastConfirm, records: SAVE.records, storeMode: IO.mode,
     };
   },
@@ -3129,12 +3008,12 @@ if (TEST) window.__spike = {
   reveal() { return rv ? { t0: rv.sh.t0, mode: rv.sh.mode, steps: rv.steps.map((s) => ({ n: s.n, on: s.on, off: s.off })) } : null; },
   lit() { return Array.from(lit).sort((a, b) => a - b); },
   speed(k) { S.speed = k; },
-  ballXY(id) { const b = S.balls.find((x) => x.id === id); const m = tbl.getScreenCTM(); if (!b || !m) return null; const p = tbl.createSVGPoint(); p.x = b.x; p.y = b.y; const q = p.matrixTransform(m); return [q.x, q.y]; },
+  ballXY(id) { return VIEW.project(id, S.balls); },
+  view: () => VIEW, useView, snap,
   openMap, openIntro, beginStage,
   openAll(v) { S.openAll = !!v; renderMap(); return S.openAll; },
 };
 })();
-
 </script>
 </body>
 </html>
