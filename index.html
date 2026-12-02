@@ -1521,7 +1521,305 @@ if (typeof module !== 'undefined' && module.exports) module.exports = runTheoryT
 
 </script>
 <script>
-/*@@TESTS_FLOW@@*/
+/* 텐션포켓볼 흐름·물리·저장 검사 — Node와 스파이크 페이지가 같은 글자를 쓴다. */
+function runFlowTests(TP, SEEDS, FLOW, PHYS, STORE) {
+  'use strict';
+  const R = { pass: 0, fail: 0, failures: [], groups: {}, counts: {} };
+  let g = '';
+  const group = (name) => { g = name; R.groups[g] = R.groups[g] || { pass: 0, fail: 0 }; };
+  const ok = (cond, msg) => {
+    if (cond) { R.pass++; R.groups[g].pass++; return; }
+    R.fail++; R.groups[g].fail++;
+    if (R.failures.length < 40) R.failures.push(g + ': ' + msg);
+  };
+  const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + ' — 기대 ' + JSON.stringify(b) + ' / 실제 ' + JSON.stringify(a));
+  const BAD = /[A-Za-z0-9♯♭)](은|는|이|가|을|를|과|와|으로|로|이에요|예요|이나|나|랑|이랑)(?![가-힣])/;
+  const MAXMSG = 72;
+  const len = (s) => Array.from(s).length;
+  const textOk = (s, tag) => {
+    ok(typeof s === 'string' && s.length > 0, tag + ' 문구가 있다');
+    ok(!BAD.test(s), tag + ' 조사: ' + s);
+    ok(len(s) <= MAXMSG, tag + ' 길이 ' + len(s) + ': ' + s);
+    R.counts.maxText = Math.max(R.counts.maxText || 0, len(s));
+  };
+  const models = SEEDS.MISSIONS.map(FLOW.buildModel);
+  const P = (id, t) => ({ type: 'pot', id, t });
+  const H = (a, b, t) => ({ type: 'hit', a, b, t, v: 5 });
+
+  group('GN 출제 검사');
+  models.forEach((m) => eq(FLOW.checkModel(m), [], m.id + ' 통과'));
+  const EXPECT = { 'X1-01': ['noanswer'], 'X1-02': ['noanswer'], 'X1-03': ['double'], 'X1-04': ['noanswer'], 'X1-05': ['count'],
+    'X1-06': ['want'], 'X1-07': ['lines'], 'X1-08': ['lines'], 'X1-09': ['double'], 'X1-10': ['target'] };
+  SEEDS.REJECT.forEach((s) => eq(FLOW.checkModel(FLOW.buildModel(s)), EXPECT[s.id], s.id + ' 거른다'));
+  eq(new Set(SEEDS.MISSIONS.map((s) => s.id)).size, SEEDS.MISSIONS.length, '임무 번호는 한 번씩');
+  eq([1, 2, 3, 4, 5, 6, 7].map((n) => SEEDS.ofStage(n).length), [6, 6, 6, 6, 6, 5, 7], '단마다 임무 수');
+  R.counts.missions = SEEDS.MISSIONS.length;
+
+  group('CD 카드와 대본');
+  models.forEach((m) => {
+    const c = FLOW.card(m);
+    ok(c.length > 0 && !BAD.test(c), m.id + ' 카드 조사: ' + c);
+    ok(len(c) <= 24, m.id + ' 카드 길이 ' + len(c));
+    R.counts.maxCard = Math.max(R.counts.maxCard || 0, len(c));
+  });
+  SEEDS.STAGES.forEach((s) => s.intro.forEach((line, i) => {
+    ok(!BAD.test(line), s.n + '단 대본 ' + i + ' 조사: ' + line);
+    ok(len(line) <= 40, s.n + '단 대본 ' + i + ' 길이 ' + len(line));
+  }));
+  eq(FLOW.card(models.find((m) => m.id === 'd5-05')), 'G7에 E♭ 음을 얹어요', '음이름으로 묻는 변화음');
+  eq(FLOW.card(models.find((m) => m.id === 'd6-04')), 'VIm7–IIm7–V7–IM7 진행을 울려요', '세 공 진행');
+
+  group('GR 채점 전수');
+  let grades = 0;
+  const codes = {};
+  models.forEach((m) => {
+    const st = FLOW.start(m);
+    const ans = FLOW.answers(m, st);
+    ok(ans.length > 0, m.id + ' 바른 부르기가 있다');
+    const calls = [];
+    if (m.ask === 'combo') {
+      const pool = m.balls;
+      for (const a of pool) {
+        calls.push([a]);
+        for (const b of pool) if (b !== a) {
+          calls.push([a, b]);
+          for (const c of pool) if (c !== a && c !== b) calls.push([a, b, c]);
+        }
+      }
+      calls.forEach((balls) => {
+        const call = { balls, spin: 0 };
+        const gr = FLOW.gradeCall(m, st, call);
+        grades++;
+        const want = ans.some((x) => FLOW.same(x.balls, balls)) || (balls.length === m.prog.length && balls.every((n, i) => TP.degreeOfBall(n) === m.prog[i]) && !balls.includes(8));
+        eq(gr.ok, want, m.id + ' ' + balls.join('>'));
+        if (!gr.ok) { codes[gr.code] = (codes[gr.code] || 0) + 1; textOk(FLOW.causeText(m, st, call, gr), m.id + ' ' + balls.join('>')); }
+      });
+      return;
+    }
+    for (let n = 1; n <= 15; n++) for (const sp of [-1, 0, 1]) {
+      const call = { balls: [n], spin: sp };
+      const gr = FLOW.gradeCall(m, st, call);
+      grades++;
+      eq(gr.ok, ans.some((x) => FLOW.sameCall(x, call)), m.id + ' ' + n + '/' + sp + ' 바른 목록과 같다');
+      if (gr.ok) {
+        const b = TP.ball(m.table, n, sp);
+        ok(!b.avoid, m.id + ' ' + n + ' 받은 공은 어보이드가 아니다');
+        if (m.ask === 'one') eq(b.label, m.target.label, m.id + ' ' + n + '/' + sp + ' 받은 이름표');
+        if (m.ask === 'set') ok(b.slot === 'tension', m.id + ' ' + n + ' 받은 것은 텐션');
+        if (m.ask === 'full' && n !== 8) ok(b.slot === 'tone' ? b.f !== 0 : m.want.includes(b.label), m.id + ' ' + n + '/' + sp + ' 목표 안의 음');
+        textOk(FLOW.acceptText(m, call), m.id + ' 받음');
+      } else {
+        codes[gr.code] = (codes[gr.code] || 0) + 1;
+        textOk(FLOW.causeText(m, st, call, gr), m.id + ' ' + n + '/' + sp + ' ' + gr.code);
+      }
+    }
+    if (m.ask === 'full') {
+      const g8 = FLOW.gradeCall(m, st, { balls: [8], spin: 0 });
+      eq([g8.ok, g8.code], [false, 'early8'], m.id + ' 처음 8번은 이르다');
+    }
+  });
+  R.counts.grades = grades;
+  R.counts.codes = codes;
+  const cm = FLOW.buildModel(SEEDS.byId('d3-01'));
+  eq(FLOW.gradeCall(cm, FLOW.start(cm), { balls: [11], spin: 0 }).code, 'avoid', 'CM7의 11번은 어보이드');
+  const g7a = FLOW.buildModel(SEEDS.byId('d5-01'));
+  const c4 = FLOW.gradeCall(g7a, FLOW.start(g7a), { balls: [4], spin: -1 });
+  eq(c4.code, 'avoid', 'G7에서 4번을 끌어도 어보이드');
+  ok(/끌어도 C 음 그대로/.test(FLOW.causeText(g7a, FLOW.start(g7a), { balls: [4], spin: -1 }, c4)), '끌어도 그대로라고 말한다');
+  const c9 = FLOW.gradeCall(g7a, FLOW.start(g7a), { balls: [9], spin: 0 });
+  eq(c9.code, 'alt', 'G7에 ♭9를 구하는데 9번을 그냥 치면');
+  eq(FLOW.causeText(g7a, FLOW.start(g7a), { balls: [9], spin: 0 }, c9), '9번을 그냥 치면 A 음, 텐션 9 자리예요. ♭9음은 둘째 글자 A 음을 끌어 반음 내린 음이에요.', '♭9 까닭 문구');
+  const dsix = FLOW.buildModel(SEEDS.byId('d3-06'));
+  let s6 = FLOW.confirm(dsix, FLOW.start(dsix), { balls: [2], spin: 0 }).st;
+  s6 = FLOW.outcome(dsix, s6, s6.call, [P(2, 1)]).st;
+  eq(FLOW.gradeCall(dsix, s6, { balls: [9], spin: 0 }).code, 'dup', '얹은 9를 또 부르면 dup');
+  const dfull = FLOW.buildModel(SEEDS.byId('d4-03'));
+  let sf = FLOW.confirm(dfull, FLOW.start(dfull), { balls: [3], spin: 0 }).st;
+  sf = FLOW.outcome(dfull, sf, sf.call, [P(3, 1)]).st;
+  eq(FLOW.gradeCall(dfull, sf, { balls: [10], spin: 0 }).code, 'dup', '3음이 있는데 10번을 부르면 dup');
+  const fm = FLOW.buildModel(SEEDS.byId('d2-06'));
+  eq(FLOW.answers(fm, FLOW.start(fm)).map((c) => TP.ball(fm.table, c.balls[0], c.spin).label)[0], '♯11', 'FM7의 B 음은 ♯11');
+
+  group('FL 흐름');
+  let scenes = 0;
+  const walk = (m, wrongFirst) => {
+    let st = FLOW.start(m);
+    const present = m.balls.slice();
+    let guard = 0;
+    while (!st.done && guard++ < 20) {
+      const ans = FLOW.answers(m, st, present);
+      if (!ans.length) { ok(false, m.id + ' 막힘'); break; }
+      if (wrongFirst) {
+        // 틀린 부르기 둘: 바른 목록에 없는 것 가운데 처음 둘
+        const wrongs = [];
+        const pool = m.ask === 'combo' ? m.lines.map((l) => ({ balls: l.slice(), spin: 0 })).concat([{ balls: [8], spin: 0 }])
+          : [];
+        if (m.ask !== 'combo') for (let n = 1; n <= 15 && wrongs.length < 2; n++) for (const sp of [0, -1, 1]) {
+          const c = { balls: [n], spin: sp };
+          if (!FLOW.gradeCall(m, st, c).ok && wrongs.length < 2) wrongs.push(c);
+        }
+        pool.forEach((c) => { if (!FLOW.gradeCall(m, st, c).ok && wrongs.length < 2) wrongs.push(c); });
+        if (wrongs.length < 2) wrongs.push(wrongs[0]);
+        let r = FLOW.confirm(m, st, wrongs[0], present); scenes++;
+        eq(r.ev.type, 'wrong1', m.id + ' 첫 오답');
+        ok(r.st.call === null && r.st.clean === false, m.id + ' 첫 오답 뒤');
+        textOk(r.ev.text, m.id + ' 1차');
+        r = FLOW.confirm(m, r.st, wrongs[1], present); scenes++;
+        eq(r.ev.type, 'wrong2', m.id + ' 둘째 오답');
+        ok(!!r.st.fix && FLOW.gradeCall(m, r.st, r.st.fix).ok, m.id + ' 바른 공으로 옮겨 둔다');
+        textOk(r.ev.text, m.id + ' 2차');
+        const fix = r.st.fix;
+        r = FLOW.confirm(m, r.st, fix, present); scenes++;
+        eq([r.ev.type, r.ev.fixed], ['ok', true], m.id + ' 옮겨 둔 것을 확정');
+        st = r.st;
+      } else {
+        const r = FLOW.confirm(m, st, ans[0], present); scenes++;
+        eq(r.ev.type, 'ok', m.id + ' 바른 부르기');
+        textOk(r.ev.text, m.id + ' 받음');
+        st = r.st;
+      }
+      const call = st.call;
+      // 한 번 놓치고, 그다음 넣는다
+      const miss = FLOW.outcome(m, st, call, [], false); scenes++;
+      ok(!miss.ev.made && miss.st.misses === 1 && FLOW.sameCall(miss.st.call, call), m.id + ' 놓치면 부른 것이 남는다');
+      textOk(miss.ev.text, m.id + ' 놓침');
+      const ev = m.ask === 'combo'
+        ? [H(0, call.balls[0], 0.2)].concat(call.balls.slice(1).map((n, i) => H(call.balls[i], n, 0.4 + 0.2 * i)), [P(call.balls[call.balls.length - 1], 1.5)])
+        : [P(call.balls[0], 1)];
+      const made = FLOW.outcome(m, miss.st, call, ev, false); scenes++;
+      ok(made.ev.made, m.id + ' 넣었다');
+      textOk(made.ev.text, m.id + ' 넣음');
+      eq(made.st.shots, miss.st.shots + 1, m.id + ' 샷 수');
+      st = made.st;
+      if (m.ask !== 'combo') present.splice(present.indexOf(call.balls[0]), 1);
+    }
+    ok(st.done, m.id + ' 끝까지 간다');
+    return st;
+  };
+  models.forEach((m) => {
+    const a = walk(m, false);
+    eq(FLOW.result(m, a).mark, '●', m.id + ' 한 번도 틀리지 않으면 ●');
+    const b = walk(m, true);
+    eq(FLOW.result(m, b).mark, '◐', m.id + ' 틀리면 ◐');
+    if (m.ask === 'full') ok(b.stack.roles.R && TP.evalMission(m.table, b.stack, m.want).ok, m.id + ' 목표를 채우고 끝난다');
+    if (m.ask === 'set') eq(TP.tensionList(b.stack).length, m.count, m.id + ' 텐션 수');
+  });
+  R.counts.scenes = scenes;
+  const dm = FLOW.buildModel(SEEDS.byId('d4-04'));
+  let s4 = FLOW.start(dm);
+  for (const n of [3, 5, 7, 2]) { s4 = FLOW.confirm(dm, s4, { balls: [n], spin: 0 }).st; s4 = FLOW.outcome(dm, s4, s4.call, [P(n, 1)]).st; }
+  const e8 = FLOW.confirm(dm, s4, { balls: [8], spin: 0 });
+  eq(e8.ev.code, 'early8', '11이 없으면 8번은 이르다');
+  ok(/텐션 11/.test(e8.ev.text), '빠진 것을 말한다');
+
+  group('OC 샷 결과');
+  const one = FLOW.buildModel(SEEDS.byId('d2-01'));
+  let so = FLOW.confirm(one, FLOW.start(one), { balls: [9], spin: 0 }).st;
+  const o1 = FLOW.outcome(one, so, so.call, [P(6, 0.8), P(9, 1.2), P(0, 2)]);
+  eq([o1.ev.made, o1.ev.respot, o1.ev.scratch], [true, [6], true], '부른 공, 덤으로 든 공, 수구');
+  ok(/6번은 제자리로/.test(o1.ev.text) && /수구는 다시 놓아요/.test(o1.ev.text), '제자리와 수구를 말한다');
+  const worst = FLOW.outcome(one, Object.assign({}, so, { misses: 1 }), { balls: [13], spin: 0 }, [P(4, 0.5), P(6, 0.6), P(11, 0.7), P(14, 0.8), P(0, 1)]);
+  textOk(worst.ev.text, '가장 긴 결과 문구');
+  eq(o1.ev.music.map((x) => [x.kind, x.t]), [['note', 1.2], ['reveal', 1.55]], '음은 들어간 시각, 화음은 0.35초 뒤');
+  eq(o1.st.reveal.name, 'CM7(9)', '구성음에 9를 얹어 울린다');
+  const two = FLOW.outcome(one, so, so.call, [P(2, 1)]);
+  eq([two.ev.made, two.ev.respot, two.st.misses], [false, [2], 1], '같은 9 자리라도 부르지 않은 2번은 놓친 것');
+  const cb = FLOW.buildModel(SEEDS.byId('d6-02'));
+  let sc = FLOW.confirm(cb, FLOW.start(cb), { balls: [9, 12], spin: 0 }).st;
+  const c1 = FLOW.outcome(cb, sc, sc.call, [H(0, 9, 0.3), H(9, 12, 0.5), P(12, 1.4)]);
+  eq([c1.ev.made, c1.ev.music.map((x) => x.name)], [true, ['Dm7', 'G7', 'CM7']], '9 → 12 → 구멍은 Dm7–G7–CM7');
+  eq(c1.ev.music.map((x) => x.t), [0.3, 0.5, 1.45], '화음은 맞은 시각, 풀림은 들어간 0.05초 뒤');
+  const c2 = FLOW.outcome(cb, sc, sc.call, [H(0, 9, 0.3), H(9, 12, 0.5)]);
+  ok(!c2.ev.made && /마지막 공이 들어가지 않았어요/.test(c2.ev.text), '줄은 맞았지만 들어가지 않음');
+  const c3 = FLOW.outcome(cb, sc, sc.call, [H(0, 5, 0.3), H(5, 2, 0.5), P(2, 1)]);
+  ok(!c3.ev.made && /V7–IIm7 차례로 맞았어요/.test(c3.ev.text) && FLOW.same(c3.ev.respot, [2]), '다른 줄로 들어감');
+  eq(c3.ev.music.map((x) => x.name), ['G7', 'Dm7', 'CM7'], '맞은 차례대로 울린다');
+
+  group('ST 단과 기록');
+  eq([1, 2, 3, 4, 5, 6, 7].map(FLOW.stampNeed), [5, 5, 5, 5, 5, 4, 6], '도장 기준(80%)');
+  let rec = {};
+  ok(FLOW.unlocked(1, rec) && !FLOW.unlocked(2, rec), '처음엔 1단만 열린다');
+  FLOW.stageIds(1).forEach((id, i) => { rec = FLOW.putRecord(rec, id, { mark: i < 4 ? '●' : '◐', wrongs: i < 4 ? 0 : 1, shots: 1, helps: 0 }); });
+  ok(FLOW.stageDone(1, rec) && FLOW.unlocked(2, rec), '1단을 모두 끝내면 2단이 열린다');
+  eq(FLOW.stamp(1, rec), false, '●가 넷이면 도장이 없다(다섯 필요)');
+  const rec2 = FLOW.putRecord(rec, 'd1-05', { mark: '●', wrongs: 0, shots: 1, helps: 0 });
+  eq(rec2, rec, '처음 기록이 남는다');
+  const q = FLOW.stageQueue(1, rec);
+  eq([q.body.length, q.again, q.last], [5, ['d1-05'], 'd1-06'], '◐였던 임무를 마감 앞에 한 번 더');
+
+  group('SV 저장');
+  const e = STORE.empty();
+  eq(STORE.decode(STORE.encode(e)).save, e, '빈 저장 왕복');
+  let sv = STORE.putRecord(e, 'd1-01', { mark: '●', wrongs: 0, shots: 2, helps: 0 });
+  sv = STORE.putRecord(sv, 'd1-01', { mark: '◐', wrongs: 3, shots: 9, helps: 1 });
+  eq(sv.records['d1-01'].mark, '●', '저장도 처음 기록');
+  eq(STORE.decode(STORE.encode(sv)).save, sv, '기록 왕복');
+  eq(STORE.decode('{"version":2,"records":{}}').from, 'empty', '다른 판의 저장은 받지 않는다');
+  eq(STORE.decode('깨진 글', STORE.encode(sv)).from, 'backup', '깨지면 백업');
+  eq(Object.keys(STORE.normalize({ version: 1, records: { 'd9-01': { mark: '●', wrongs: 0, shots: 0, helps: 0 }, 'd1-02': { mark: 'x', wrongs: 0, shots: 0, helps: 0 } }, settings: {} }).records), [], '모르는 기록은 버린다');
+  eq(STORE.setSetting(e, 'assist', false).settings.assist, false, '설정 바꾸기');
+  eq(STORE.setSetting(e, 'zoom', true), e, '모르는 설정은 무시');
+  const bad = { getItem() { throw new Error('막힘'); }, setItem() { throw new Error('막힘'); } };
+  const io = STORE.open(bad);
+  io.store(sv);
+  eq([io.mode, io.load().save.records['d1-01'].mark], ['memory', '●'], '저장소가 막히면 메모리로 이어 간다');
+  const box = {}; const ls = { getItem: (k) => (k in box ? box[k] : null), setItem: (k, v) => { box[k] = v; } };
+  const io2 = STORE.open(ls);
+  io2.store(e); io2.store(sv);
+  eq([io2.mode, io2.load().from, typeof box[STORE.BACKUP]], ['local', 'main', 'string'], '앞 저장은 백업으로');
+  const full = { getItem: () => null, setItem() { throw new Error('가득 참'); } };
+  const io3 = STORE.open(full);
+  let threw = false;
+  try { io3.store(sv); } catch (e) { threw = true; }
+  const rec3 = io3.load().save.records['d1-01'];
+  eq([threw, io3.mode, rec3 ? rec3.mark : null], [false, 'memory', '●'], '쓰기가 막혀도 메모리로 이어 간다');
+
+  group('PH 물리');
+  const lay = PHYS.makeLayout(11);
+  const a1 = PHYS.simulate(lay, { angle: 0.1, power: 0.7, spin: 0 });
+  const a2 = PHYS.simulate(lay, { angle: 0.1, power: 0.7, spin: 0 });
+  ok(JSON.stringify(a1.events) === JSON.stringify(a2.events), '같은 입력이면 같은 결과');
+  ok(a1.duration > 0 && a1.duration < PHYS.T_MAX, '시간 범위');
+  ok(a1.final.every((x) => !x.in || (x.x >= PHYS.R - 1e-6 && x.x <= PHYS.W - PHYS.R + 1e-6 && x.y >= PHYS.R - 1e-6 && x.y <= PHYS.H - PHYS.R + 1e-6)), '판 안에 머문다');
+  models.forEach((m) => {
+    const L = m.ask === 'combo' ? PHYS.comboLayout(m.lines) : PHYS.makeLayout(m.seed.lay);
+    ok(L.every((x, i) => L.every((y, j) => i >= j || Math.hypot(x.x - y.x, x.y - y.y) > 1.05)), m.id + ' 시작 배치에 겹침 없음');
+    eq(L.filter((b) => b.id !== 0).map((b) => b.id).sort((x, y) => x - y), m.balls.slice().sort((x, y) => x - y), m.id + ' 판 위의 공');
+    if (m.ask === 'combo') {
+      m.lines.forEach((line, side) => {
+        const r = PHYS.simulate(L, { angle: PHYS.lineAngle(side), power: 0.5, spin: 0 });
+        const ch = TP.chainOf(r.events, 0);
+        ok(!!ch && ch.resolved && FLOW.same(ch.balls, line), m.id + ' 줄 ' + side + '을 세기 50으로 곧게 치면 차례대로 들어간다');
+        ok(!r.events.some((e2) => e2.type === 'pot' && e2.id === 0), m.id + ' 줄 ' + side + ' 수구는 남는다');
+        eq(PHYS.projectChain(L, L[0], PHYS.lineAngle(side), 4), line, m.id + ' 조준한 줄을 읽는다');
+      });
+    }
+  });
+  const hp = PHYS.helpPlan(PHYS.comboLayout([[5, 2], [9, 12]]), { balls: [9, 12], spin: 0 });
+  const hc = TP.chainOf(hp.events, 0);
+  ok(!!hc && hc.resolved && FLOW.same(hc.balls, [9, 12]), '넣어 주기의 사건도 연쇄로 읽힌다');
+  ok(hp.final.find((b) => b.id === 12).in === false && hp.nF > 10, '넣어 주기 재생');
+  const h1 = PHYS.helpPlan(PHYS.comboLayout([[4], [5]]), { balls: [5], spin: 0 });
+  const c1h = TP.chainOf(h1.events, 0);
+  ok(!!c1h && c1h.resolved && FLOW.same(c1h.balls, [5]), '공 하나짜리 콤비네이션도 넣어 주기로 풀린다');
+  models.forEach((m) => {
+    const L = m.ask === 'combo' ? PHYS.comboLayout(m.lines) : PHYS.makeLayout(m.seed.lay);
+    const st = FLOW.start(m);
+    const c = FLOW.answers(m, st)[0];
+    const st2 = FLOW.confirm(m, st, c).st;
+    const hpm = PHYS.helpPlan(L, c);
+    const o = FLOW.outcome(m, Object.assign({}, st2, { misses: 2 }), c, hpm.events, true);
+    ok(o.ev.made && o.st.helps === 1 && o.st.shots === 0, m.id + ' 넣어 주기는 언제나 들어간다');
+  });
+  const crowd = [{ id: 0, x: 5, y: 13.4 }, { id: 3, x: 5, y: 8 }];
+  const sp = PHYS.respot(crowd, 7, [5, 8]);
+  ok(Math.hypot(sp[0] - 5, sp[1] - 8) >= 1.05, '자리가 차 있으면 옆자리로 되돌린다');
+
+  R.total = R.pass + R.fail;
+  return R;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = runFlowTests;
+
 </script>
 <script>
 /*@@APP@@*/
