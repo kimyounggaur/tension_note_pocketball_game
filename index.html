@@ -2063,6 +2063,9 @@ const FLOWMAP = {
 };
 /* 시험 모드: 주소가 #test일 때만 켠다. 페이지를 열 때 한 번 읽고, 저장하지 않는다. */
 const TEST = location.hash === '#test';
+const FIRST = location.hash;
+let routing = false;      /* 주소를 따라 화면을 바꾸는 중: 그동안은 주소를 다시 쓰지 않는다 */
+let pendingHash = null;   /* 굴리는 중에 온 주소: 굴림이 끝난 뒤에 따라간다 */
 const S = {
   mode: 'boot', stage: 1, plan: null, mid: null, model: null, fst: null, repeat: false,
   balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: false,
@@ -2073,6 +2076,8 @@ function setState(next) {
   S.mode = next;
   document.body.setAttribute('data-mode', next);
   renderUi();
+  if (pendingHash !== null && next !== 'rolling') { const h = pendingHash; pendingHash = null; queueMicrotask(() => routeTo(h)); }
+  else if (!routing) syncAddr(false);
 }
 const cueBall = () => S.balls.find((b) => b.id === 0);
 const setMsg = (t) => { S.msg = t; $('msg').textContent = t; };
@@ -2650,6 +2655,32 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+/* ---------- 주소: #map #d1~#d7 #test (#이름 꼴만 쓴다. 질의 문자열, #/경로, #키=값은 쓰지 않는다) ---------- */
+const wantHash = () => (S.mode === 'boot' || S.mode === 'map' ? (TEST ? '#test' : '#map') : '#d' + S.stage);
+function syncAddr(replace) {
+  const w = wantHash();
+  if (location.hash === w) return;
+  if (replace) location.replace(w); else location.hash = w;
+}
+function routeTo(h) {
+  if (h === wantHash()) { pendingHash = null; return; }
+  if (S.mode === 'rolling') { pendingHash = h; return; }
+  pendingHash = null;
+  const m = /^#d([1-7])$/.exec(h);
+  const n = m ? +m[1] : 0;
+  routing = true;
+  try {
+    if (S.mode !== 'map') openMap();
+    if (n && unlockedStage(n)) openIntro(n);
+  } finally { routing = false; }
+  syncAddr(true);
+}
+window.addEventListener('hashchange', () => {
+  const h = location.hash;
+  if ((h === '#test') !== TEST && (h === '#test' || h === '#map' || h === '')) { location.reload(); return; }
+  routeTo(h);
+});
+
 /* ---------- 페이지 안 자가검사: 시험 모드(#test)에서만 돌고 보인다 ---------- */
 let SELF = null;
 if (TEST) {
@@ -2663,7 +2694,10 @@ if (TEST) {
 
 /* ---------- 시작 ---------- */
 renderMap();
+routing = true;
 setState('map');
+routing = false;
+routeTo(FIRST);
 requestAnimationFrame(loop);
 
 /* 검증 훅: 시험 모드(#test)에서만 붙인다. 제품 주소에서는 만들지 않는다. */
@@ -2684,7 +2718,7 @@ if (TEST) window.__spike = {
   go(id) {
     cancelGroup();
     if (S.mode === 'rolling') finishShot();
-    if (S.mode === 'map') openIntro(+id[1]);
+    if (S.mode === 'map') { const keep = S.openAll; S.openAll = true; openIntro(+id[1]); S.openAll = keep; }
     S.stage = +id[1];
     S.plan = { stage: S.stage, body: [], again: [], last: id, pos: 0, apos: 0, lastDone: true, seen: [] };
     startMission(id);
@@ -2708,6 +2742,7 @@ if (TEST) window.__spike = {
   speed(k) { S.speed = k; },
   ballXY(id) { const b = S.balls.find((x) => x.id === id); const m = tbl.getScreenCTM(); if (!b || !m) return null; const p = tbl.createSVGPoint(); p.x = b.x; p.y = b.y; const q = p.matrixTransform(m); return [q.x, q.y]; },
   openMap, openIntro, beginStage,
+  openAll(v) { S.openAll = !!v; renderMap(); return S.openAll; },
 };
 })();
 
