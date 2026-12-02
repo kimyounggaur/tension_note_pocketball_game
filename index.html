@@ -115,7 +115,277 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
   </div>
 </div>
 <script>
-/*@@THEORY@@*/
+/* 텐션포켓볼 이론 엔진 v0.2 (THEORY)
+ * 순수 함수만 둔다. DOM, 오디오, 시간, 난수를 만지지 않는다.
+ * 적는 이론 수치는 온음계 간격식 하나뿐이다. 음이름, 화음, 도수, 어보이드, 연쇄의 화음은 전부 이 식에서 계산한다.
+ * v0.1에서 바뀐 것: 연쇄는 맞은 공의 도수 위 다이아토닉 7화음(구멍은 IM7), 스핀 안내와 어보이드 안내를 함께 낸다,
+ * 음이름·이름표 바로 뒤에 조사를 붙이지 않는다.
+ */
+const TP = (() => {
+  'use strict';
+
+  const MAJOR = [2, 2, 1, 2, 2, 2, 1];
+  const LETTERS = 'CDEFGAB';
+  const ORD = ['첫째', '둘째', '셋째', '넷째', '다섯째', '여섯째', '일곱째'];
+
+  const mod = (n, m) => ((n % m) + m) % m;
+  const rot = (a, k) => a.slice(k).concat(a.slice(0, k));
+  const csum = (steps, k) => { let s = 0; for (let i = 0; i < k; i++) s += steps[i % steps.length]; return s; };
+  const NAT = Array.from({ length: 7 }, (_, i) => csum(MAJOR, i));
+  const sdiff = (a, b) => mod(a - b + 6, 12) - 6;
+  const accStr = (a) => (a === 0 ? '' : (a > 0 ? '♯' : '♭').repeat(Math.abs(a)));
+  const nameOf = (letter, acc) => LETTERS[letter] + accStr(acc);
+  const freq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+  const toRoman = (n) => {
+    let s = '';
+    for (const [k, r] of [[5, 'V'], [4, 'IV'], [1, 'I']]) while (n >= k) { s += r; n -= k; }
+    return s;
+  };
+  const hasDouble = (name) => /♯♯|♭♭/.test(name);
+
+  /* ---------- 조 ---------- */
+  const makeKey = (letter, acc) => {
+    const pc = mod(NAT[letter] + acc, 12);
+    const degrees = [];
+    for (let i = 0; i < 7; i++) {
+      const L = (letter + i) % 7;
+      const p = mod(pc + csum(MAJOR, i), 12);
+      degrees.push({ letter: L, pc: p, acc: sdiff(p, NAT[L]) });
+    }
+    return { letter, acc, pc, degrees, name: nameOf(letter, acc) };
+  };
+  // 이중 임시표 없이 온음계가 써지는 으뜸음만 조로 인정한다(열다섯 개).
+  const allKeys = () => {
+    const r = [];
+    for (let L = 0; L < 7; L++) for (let a = -1; a <= 1; a++) {
+      const k = makeKey(L, a);
+      if (k.degrees.every((d) => Math.abs(d.acc) <= 1)) r.push(k);
+    }
+    return r;
+  };
+  const keyByName = (name) => allKeys().find((k) => k.name === name) || null;
+
+  /* ---------- 판(한 판에 화음 하나) ---------- */
+  const qualityOf = (t, f, s) => {
+    const minor = t === 3;
+    if (f === 6) return minor ? (s === 9 ? 'dim7' : 'm7♭5') : '7♭5';
+    if (s === 11) return minor ? 'mM7' : 'M7';
+    return (minor ? 'm' : '') + '7';
+  };
+  const toneRole = (i) => (i === 0 ? 'R' : String(2 * i + 1));       // 0..3 -> R 3 5 7
+  const roleKo = (r) => (r === 'R' ? '근음' : r + '음');
+
+  const makeTable = (key, deg) => {
+    const steps = rot(MAJOR, deg);
+    const root = key.degrees[deg];
+    const toneSemis = [0, csum(steps, 2), csum(steps, 4), csum(steps, 6)];
+    const quality = qualityOf(toneSemis[1], toneSemis[2], toneSemis[3]);
+    return {
+      key, deg, steps, root,
+      rootMidi: 48 + root.pc,
+      toneSemis,
+      tonePcs: toneSemis.map((s) => mod(root.pc + s, 12)),
+      quality,
+      name: nameOf(root.letter, root.acc) + quality,
+      roman: toRoman(deg + 1) + quality,
+      dominant: toneSemis[1] === 4 && toneSemis[2] === 7 && toneSemis[3] === 10,
+    };
+  };
+
+  /* ---------- 공 ---------- */
+  const ballGroup = (n) => (n < 8 ? 'solid' : n === 8 ? 'eight' : 'stripe');
+  // 같은 음이름이면 같은 색. 단색 n과 줄무늬 n+7이 같은 색이고, 8번만 검다.
+  const colorKey = (n) => (n === 8 ? 8 : ((n - 1) % 7) + 1);
+  const degreeText = (n) => (n <= 7 ? n + '도' : n === 8 ? '8도(옥타브)' : n + '도 = ' + (n - 7) + '도 + 옥타브');
+
+  const ball = (table, n, spin = 0) => {
+    const f = (n - 1) % 7;
+    const o = Math.floor((n - 1) / 7);
+    const semis = csum(table.steps, f);
+    const letter = (table.root.letter + f) % 7;
+    const tension = f % 2 === 1;
+    let alt = 0;
+    let refused = 0;
+    if (tension && spin && table.dominant) {
+      // 임시 변화는 딸림7화음에서만, 그리고 구성음과 같은 음이 되지 않을 때만 인정한다.
+      if (!table.tonePcs.includes(mod(table.root.pc + semis + spin, 12))) alt = spin;
+      else refused = spin;
+    }
+    const pcNat = mod(table.root.pc + semis, 12);
+    const pc = mod(pcNat + alt, 12);
+    const role = f === 0 ? 'R' : String(f + 1 + (tension ? 7 : 0));
+    const label = f === 0 ? 'R' : accStr(semis + alt - NAT[f]) + role;
+    let avoid = false;
+    let clash = null;
+    if (tension && alt === 0) {
+      for (let i = 0; i < 4; i++) {
+        if (mod(pcNat - table.tonePcs[i], 12) === 1) {
+          avoid = true;
+          const tl = (table.root.letter + 2 * i) % 7;
+          clash = { role: toneRole(i), midi: table.rootMidi + table.toneSemis[i], name: nameOf(tl, sdiff(table.tonePcs[i], NAT[tl])) };
+          break;
+        }
+      }
+    }
+    const acc = sdiff(pc, NAT[letter]);
+    return {
+      n, f, o, group: ballGroup(n), slot: tension ? 'tension' : 'tone',
+      lower: n < 8,
+      role, label, semis: semis + alt, alt, refused, avoid, clash,
+      pc, letter, acc, name: nameOf(letter, acc),
+      midi: table.rootMidi + semis + alt + 12 * o,
+    };
+  };
+
+  // 이름표(R, 3, ♭3, 9, ♭9, ♯11 …)가 그 판에서 어떤 음인지. 없으면 null.
+  const labelInfo = (table, label) => {
+    const m = /^([♭♯]*)(R|3|5|7|9|11|13)$/.exec(label);
+    if (!m || (m[2] === 'R' && m[1])) return null;
+    const want = (m[1].match(/♯/g) || []).length - (m[1].match(/♭/g) || []).length;
+    const num = m[2];
+    const f = num === 'R' ? 0 : (+num >= 9 ? +num - 8 : +num - 1);
+    const semis = csum(table.steps, f);
+    const natAcc = semis - NAT[f];
+    const alt = num === 'R' ? 0 : want - natAcc;
+    const letter = (table.root.letter + f) % 7;
+    const pc = mod(table.root.pc + semis + alt, 12);
+    return { f, alt, letter, pc, name: nameOf(letter, sdiff(pc, NAT[letter])), slot: f % 2 ? 'tension' : 'tone', role: num };
+  };
+
+  /* ---------- 쌓기 ---------- */
+  const emptyStack = () => ({ roles: {}, balls: [] });
+  const TENSIONS = ['9', '11', '13'];
+  const TONES = ['R', '3', '5', '7'];
+
+  const addBall = (stack, b) => {
+    if (b.avoid) return { stack, added: false, dup: false, why: 'avoid' };
+    const had = stack.roles[b.role];
+    const roles = Object.assign({}, stack.roles);
+    roles[b.role] = { label: b.label, name: b.name, semis: b.semis, n: b.n };
+    return {
+      stack: { roles, balls: stack.balls.concat(b.n) },
+      added: true,
+      dup: !!had && had.label === b.label,
+      replaced: had && had.label !== b.label ? had.label : null,
+      why: '',
+    };
+  };
+  // 구성음을 미리 깐 쌓기(공 번호 없이 역할만).
+  const baseStack = (table, roles) => roles.reduce((s, r) => {
+    const n = r === 'R' ? 1 : +r;
+    const b = ball(table, n, 0);
+    const out = Object.assign({}, s.roles);
+    out[b.role] = { label: b.label, name: b.name, semis: b.semis, n: 0 };
+    return { roles: out, balls: s.balls };
+  }, emptyStack());
+  const tensionList = (stack) => TENSIONS.filter((r) => stack.roles[r]).map((r) => stack.roles[r].label);
+  const missingTones = (stack) => TONES.filter((r) => !stack.roles[r]);
+  const stackName = (table, stack) => {
+    const t = tensionList(stack);
+    return table.name + (t.length ? '(' + t.join(',') + ')' : '');
+  };
+  // 재즈 보이싱: 구성음은 근음 위에 3도씩 쌓고, 텐션은 한 옥타브 위의 복음정으로 둔다.
+  const voicing = (table, stack) => {
+    const out = [];
+    TONES.forEach((r, i) => { if (stack.roles[r]) out.push({ role: r, midi: table.rootMidi + table.toneSemis[i] }); });
+    TENSIONS.forEach((r) => { if (stack.roles[r]) out.push({ role: r, midi: table.rootMidi + 12 + stack.roles[r].semis }); });
+    return out.sort((a, b) => a.midi - b.midi);
+  };
+
+  /* ---------- 연쇄: 맞은 공의 도수 위 다이아토닉 7화음, 구멍은 IM7 ---------- */
+  // 공 번호 n은 으뜸음에서 센 도수다(n과 n+7은 같은 도수, 8번은 으뜸음).
+  const degreeOfBall = (n) => (n - 1) % 7;
+  const chordOn = (key, deg) => {
+    const t = makeTable(key, deg);
+    return {
+      deg, name: t.name, roman: t.roman, root: t.root,
+      tones: t.toneSemis.map((s, i) => {
+        const L = (t.root.letter + 2 * i) % 7;
+        const p = mod(t.root.pc + s, 12);
+        return { letter: L, pc: p, acc: sdiff(p, NAT[L]), name: nameOf(L, sdiff(p, NAT[L])) };
+      }),
+      midi: t.toneSemis.map((s) => t.rootMidi + s),
+    };
+  };
+  const tonicChord = (key) => chordOn(key, 0);
+  const CHAIN_MAX = 4;
+  // 공 번호의 줄(맞은 차례) → 화음 줄. 끝에 구멍의 IM7을 붙인다.
+  const progression = (key, balls) => balls.slice(-CHAIN_MAX).map((n) => chordOn(key, degreeOfBall(n))).concat([tonicChord(key)]);
+  // 근음이 4도 위(5도 아래)로 이어지는지: 다이아토닉 도수로는 +3.
+  const fourthUp = (d1, d2) => mod(d2 - d1, 7) === 3;
+
+  // 부딪힘 목록에서 연쇄를 찾는다. 수구가 처음 맞힌 공에서 출발해 새 공을 맞힐 때마다 한 걸음 간다.
+  const chainOf = (events, cueId = 0) => {
+    const hits = events.filter((e) => e.type === 'hit').sort((x, y) => x.t - y.t);
+    const first = hits.find((h) => h.a === cueId || h.b === cueId);
+    if (!first) return null;
+    const a1 = first.a === cueId ? first.b : first.a;
+    const balls = [a1];
+    const times = [first.t];
+    let last = a1;
+    let tLast = first.t;
+    for (;;) {
+      const h = hits.find((x) => x.t > tLast && x.a !== cueId && x.b !== cueId
+        && (x.a === last || x.b === last) && !balls.includes(x.a === last ? x.b : x.a));
+      if (!h) break;
+      const nx = h.a === last ? h.b : h.a;
+      balls.push(nx); times.push(h.t); last = nx; tLast = h.t;
+    }
+    const pot = events.find((e) => e.type === 'pot' && e.id === last && e.t >= tLast);
+    return { balls, times, resolved: !!pot, potT: pot ? pot.t : null };
+  };
+
+  /* ---------- 글: 음이름·이름표 바로 뒤에는 조사를 붙이지 않는다 ---------- */
+  const spinWord = (s) => (s > 0 ? '밀기' : s < 0 ? '끌기' : '');
+  const spinNote = (table, b, spin) => {
+    if (b.slot !== 'tension' || !spin) return '';
+    if (!table.dominant) return '이 판은 딸림7화음이 아니라 음이 그대로예요';
+    if (b.alt) return spin > 0 ? '밀어치기로 반음 올렸어요' : '끌어치기로 반음 내렸어요';
+    if (b.refused < 0) return '♭11 자리는 3음과 같은 음이라 내려가지 않아요';
+    if (b.refused > 0) return '♯13 자리는 ♭7 음과 같아서 올라가지 않아요';
+    return '';
+  };
+  const say = (table, b, spin) => {
+    const head = b.n + '번 · ' + b.name;
+    const note = spinNote(table, b, spin);
+    if (b.avoid) {
+      const c = b.clash;
+      const s = head + ' · 어보이드: ' + roleKo(c.role) + ' ' + c.name + '의 반음 위';
+      return { short: s + (note ? ' · ' + note : ''), long: head + ' · ' + degreeText(b.n) + ' · 어보이드. ' + roleKo(c.role) + ' ' + c.name + '의 반음 위라 화음에서 뺐어요' + (note ? '. ' + note : '') };
+    }
+    if (b.slot === 'tension') {
+      return {
+        short: head + ' · 텐션 ' + b.label + (note ? ' · ' + note : ''),
+        long: head + ' · ' + degreeText(b.n) + ' · 텐션 ' + b.label + (b.lower ? '(아래 옥타브 자리)' : '') + (note ? ' · ' + note : ''),
+      };
+    }
+    const kind = b.f === 0 ? (b.o ? '근음(옥타브)' : '근음') : roleKo(b.role) + (b.label !== b.role ? '(' + b.label + ')' : '');
+    return { short: head + ' · ' + kind, long: head + ' · ' + degreeText(b.n) + ' · ' + kind };
+  };
+
+  /* ---------- 목표 ---------- */
+  // want는 텐션 이름표(예: ['♭9','13']). 구성음 넷이 모두 있고 원하는 텐션이 모두 있으면 달성이다.
+  const missionName = (table, want) => table.name + (want.length ? '(' + want.join(',') + ')' : '');
+  const evalMission = (table, stack, want) => {
+    const have = tensionList(stack);
+    const missingT = missingTones(stack);
+    const missingX = want.filter((w) => !have.includes(w));
+    const extra = have.filter((h) => !want.includes(h));
+    return { ok: missingT.length === 0 && missingX.length === 0, missingTones: missingT, missingTensions: missingX, extra, name: stackName(table, stack) };
+  };
+
+  return {
+    MAJOR, LETTERS, NAT, CHAIN_MAX, ORD, TENSIONS, TONES,
+    mod, sdiff, csum, accStr, nameOf, freq, toRoman, hasDouble,
+    makeKey, allKeys, keyByName, makeTable, qualityOf, toneRole, roleKo,
+    ballGroup, colorKey, degreeText, ball, labelInfo,
+    emptyStack, addBall, baseStack, tensionList, missingTones, stackName, voicing,
+    degreeOfBall, chordOn, tonicChord, progression, fourthUp, chainOf,
+    spinWord, spinNote, say, missionName, evalMission,
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = TP;
+
 </script>
 <script>
 /*@@SEEDS@@*/
