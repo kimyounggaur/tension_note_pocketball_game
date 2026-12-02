@@ -400,7 +400,302 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TP;
 /*@@STORE@@*/
 </script>
 <script>
-/*@@TESTS_THEORY@@*/
+/* 텐션포켓볼 이론 검사 v0.2 — Node와 스파이크 페이지가 같은 글자를 쓴다. */
+function runTheoryTests(TP) {
+  'use strict';
+  const R = { pass: 0, fail: 0, failures: [], groups: {}, counts: {} };
+  let g = '';
+  const group = (name) => { g = name; R.groups[g] = R.groups[g] || { pass: 0, fail: 0 }; };
+  const ok = (cond, msg) => {
+    if (cond) { R.pass++; R.groups[g].pass++; return; }
+    R.fail++; R.groups[g].fail++;
+    if (R.failures.length < 40) R.failures.push(g + ': ' + msg);
+  };
+  const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + ' — 기대 ' + JSON.stringify(b) + ' / 실제 ' + JSON.stringify(a));
+  const mod = (n, m) => ((n % m) + m) % m;
+  const L = TP.LETTERS;
+
+  /* 독립 검산용 정답표. 엔진이 아니라 이 검사에만 둔다. */
+  const KEYNAMES = ['C♭', 'C', 'C♯', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+  const QUAL = ['M7', 'm7', 'm7', 'M7', '7', 'm7', 'm7♭5'];
+  const ROMAN = ['IM7', 'IIm7', 'IIIm7', 'IVM7', 'V7', 'VIm7', 'VIIm7♭5'];
+  const CNAMES = ['CM7', 'Dm7', 'Em7', 'FM7', 'G7', 'Am7', 'Bm7♭5'];
+  const AVOID = [['11'], [], ['♭9', '♭13'], [], ['11'], ['♭13'], ['♭9']];
+  const SHARP_ORDER = 'FCGDAEB';
+  const FLAT_ORDER = 'BEADGCF';
+
+  group('M 간격식과 주파수');
+  eq(TP.MAJOR, [2, 2, 1, 2, 2, 2, 1], '온음계 간격식');
+  eq(TP.MAJOR.reduce((a, b) => a + b, 0), 12, '간격 합은 한 옥타브');
+  eq(TP.NAT, [0, 2, 4, 5, 7, 9, 11], '자연음 위치는 간격식의 누적');
+  ok(TP.freq(69) === 440, 'A4 = 440');
+  ok(Math.abs(TP.freq(57) - 220) < 1e-9 && Math.abs(TP.freq(81) - 880) < 1e-9, '옥타브는 두 배');
+  ok(Math.abs(TP.freq(60) - 261.6255653005986) < 1e-9, '가온 도');
+  for (let m = 24; m < 100; m++) ok(Math.abs(TP.freq(m + 12) / TP.freq(m) - 2) < 1e-12, 'midi ' + m + ' 옥타브 비');
+  for (let m = 24; m < 100; m++) ok(Math.abs(TP.freq(m + 1) / TP.freq(m) - Math.pow(2, 1 / 12)) < 1e-12, 'midi ' + m + ' 반음 비');
+
+  group('K 조');
+  const keys = TP.allKeys();
+  eq(keys.map((k) => k.name), KEYNAMES, '조 이름 열다섯');
+  keys.forEach((k, ki) => {
+    const d = k.degrees;
+    eq(new Set(d.map((x) => x.letter)).size, 7, k.name + ' 글자는 한 번씩');
+    for (let i = 0; i < 7; i++) ok(mod(d[(i + 1) % 7].pc - d[i].pc, 12) === TP.MAJOR[i], k.name + ' 간격 ' + i);
+    ok(d.every((x) => Math.abs(x.acc) <= 1), k.name + ' 이중 임시표 없음');
+    ok(d[6].pc === mod(k.pc - 1, 12), k.name + ' 이끈음은 으뜸음 반음 아래');
+    ok(L[d[0].letter] + TP.accStr(d[0].acc) === k.name, k.name + ' 이름 일치');
+    const marked = d.filter((x) => x.acc !== 0);
+    const n = marked.length;
+    if (n > 0) {
+      const sign = marked[0].acc;
+      ok(marked.every((x) => x.acc === sign), k.name + ' 조표는 한 종류');
+      const order = sign > 0 ? SHARP_ORDER : FLAT_ORDER;
+      eq(marked.map((x) => L[x.letter]).sort().join(''), order.slice(0, n).split('').sort().join(''), k.name + ' 조표의 글자');
+      const lastLetter = order[n - 1];
+      const target = sign > 0 ? d[6] : d[3];
+      ok(L[target.letter] === lastLetter, k.name + (sign > 0 ? ' 마지막 올림표는 이끈음' : ' 마지막 내림표는 넷째 음'));
+    }
+  });
+  R.counts.keys = keys.length;
+
+  group('T 판(7화음)');
+  let tables = 0;
+  const keyC = keys.find((k) => k.name === 'C');
+  keys.forEach((k) => {
+    for (let deg = 0; deg < 7; deg++) {
+      const t = TP.makeTable(k, deg);
+      tables++;
+      eq(t.quality, QUAL[deg], k.name + ' ' + deg + ' 종류');
+      eq(t.roman, ROMAN[deg], k.name + ' ' + deg + ' 로마숫자');
+      eq(t.dominant, deg === 4, k.name + ' ' + deg + ' 딸림7');
+      const letters = [0, 2, 4, 6].map((x) => (t.root.letter + x) % 7);
+      eq(new Set(letters).size, 4, k.name + ' ' + deg + ' 구성음 글자');
+      eq(new Set(t.tonePcs).size, 4, k.name + ' ' + deg + ' 구성음 높이');
+      ok(t.toneSemis.every((s, i) => i === 0 || (s - t.toneSemis[i - 1] === 3 || s - t.toneSemis[i - 1] === 4)), k.name + ' ' + deg + ' 3도 쌓기');
+      ok(t.name.startsWith(L[t.root.letter] + TP.accStr(t.root.acc)), k.name + ' ' + deg + ' 이름');
+      ok(t.rootMidi >= 48 && t.rootMidi <= 59, k.name + ' ' + deg + ' 근음 음역');
+    }
+  });
+  for (let deg = 0; deg < 7; deg++) eq(TP.makeTable(keyC, deg).name, CNAMES[deg], 'C장조 ' + deg + ' 이름');
+  R.counts.tables = tables;
+
+  group('B 공');
+  let balls = 0;
+  keys.forEach((k) => {
+    for (let deg = 0; deg < 7; deg++) {
+      const t = TP.makeTable(k, deg);
+      const avoidUpper = [];
+      let avoidCount = 0;
+      for (let n = 1; n <= 15; n++) {
+        const b = TP.ball(t, n);
+        balls++;
+        const f = (n - 1) % 7;
+        const o = Math.floor((n - 1) / 7);
+        const tag = k.name + ' ' + deg + ' ' + n + '번';
+        ok(L.indexOf(b.name[0]) === (t.root.letter + f) % 7, tag + ' 글자');
+        ok(mod(TP.NAT[b.letter] + b.acc, 12) === b.pc, tag + ' 이름과 높이');
+        ok((b.name.length - 1) === Math.abs(b.acc), tag + ' 임시표 글자 수');
+        ok(b.midi === t.rootMidi + TP.csum(t.steps, f) + 12 * o, tag + ' midi');
+        ok(mod(b.midi, 12) === b.pc, tag + ' midi와 높이');
+        eq(b.slot, f % 2 === 1 ? 'tension' : 'tone', tag + ' 자리');
+        eq(b.o, o, tag + ' 옥타브');
+        eq(b.role, f === 0 ? 'R' : String(f + 1 + (f % 2 ? 7 : 0)), tag + ' 역할');
+        const natPc = mod(t.root.pc + TP.csum(t.steps, f), 12);
+        const expectAvoid = b.slot === 'tension' && t.tonePcs.some((p) => mod(natPc - p, 12) === 1);
+        eq(b.avoid, expectAvoid, tag + ' 어보이드');
+        if (b.avoid) {
+          avoidCount++;
+          ok(!!b.clash && TONES_OK(b.clash.role), tag + ' 부딪히는 구성음');
+          ok(mod(b.midi - b.clash.midi, 12) === 1, tag + ' 반음 위');
+          if (n >= 9) avoidUpper.push(b.label);
+        } else ok(b.clash === null, tag + ' 부딪힘 없음');
+        if (b.slot === 'tone') ok(b.label === (f === 0 ? 'R' : TP.accStr(TP.csum(t.steps, f) - TP.NAT[f]) + b.role), tag + ' 구성음 이름표');
+        else ok(/^[♭♯]?(9|11|13)$/.test(b.label), tag + ' 텐션 이름표');
+        if (n <= 8) {
+          const c = TP.ball(t, n + 7);
+          ok(c.name === b.name && c.pc === b.pc && c.midi === b.midi + 12, tag + ' 같은 음이름(+7)');
+        }
+      }
+      eq(avoidUpper.sort(), AVOID[deg].slice().sort(), k.name + ' ' + deg + ' 어보이드 텐션');
+      eq(avoidCount, 2 * AVOID[deg].length, k.name + ' ' + deg + ' 어보이드 공 수');
+    }
+  });
+  function TONES_OK(r) { return r === 'R' || r === '3' || r === '5' || r === '7'; }
+  const cm = TP.makeTable(keyC, 0), g7 = TP.makeTable(keyC, 4), am = TP.makeTable(keyC, 5);
+  eq([cm, g7, am].map((t) => TP.ball(t, 7).name), ['B', 'F', 'G'], '같은 7번, 다른 음');
+  eq([cm, g7, am].map((t) => TP.ball(t, 4).name), ['F', 'C', 'D'], '같은 4번, 다른 음');
+  eq([cm, g7, am].map((t) => TP.ball(t, 11).avoid), [true, true, false], '같은 11번, 다른 역할');
+  eq([cm, g7, am].map((t) => TP.ball(t, 13).avoid), [false, false, true], '같은 13번, 다른 역할');
+  eq(TP.ball(cm, 4).name + TP.ball(g7, 7).name + TP.ball(am, 6).name, 'FFF', 'F는 11, 7, ♭13');
+  eq([TP.ball(cm, 8).role, TP.ball(cm, 8).o, TP.ball(cm, 15).o, TP.ball(cm, 15).midi - TP.ball(cm, 1).midi], ['R', 1, 2, 24], '8번과 15번은 근음');
+  R.counts.balls = balls;
+
+  group('S 스핀');
+  let spinCases = 0;
+  keys.forEach((k) => {
+    for (let deg = 0; deg < 7; deg++) {
+      const t = TP.makeTable(k, deg);
+      for (let n = 1; n <= 15; n++) {
+        const b0 = TP.ball(t, n, 0);
+        for (const sp of [-1, 0, 1]) {
+          const b = TP.ball(t, n, sp);
+          spinCases++;
+          const tag = k.name + ' ' + deg + ' ' + n + '번 스핀 ' + sp;
+          if (!t.dominant || b.slot === 'tone') { eq(b, b0, tag + ' 스핀은 음을 바꾸지 않는다'); continue; }
+          const f = b.f;
+          const want = f === 1 ? sp : f === 3 ? (sp > 0 ? 1 : 0) : (sp < 0 ? -1 : 0);
+          eq(b.alt, want, tag + ' 변화');
+          ok(b.midi === b0.midi + want, tag + ' midi');
+          ok(b.letter === b0.letter, tag + ' 글자는 그대로');
+          if (b.alt) { ok(!b.avoid, tag + ' 변화음은 어보이드가 아니다'); ok(!t.tonePcs.includes(b.pc), tag + ' 구성음과 겹치지 않는다'); }
+          ok(Math.abs(b.acc) <= 2, tag + ' 임시표는 둘 이하');
+        }
+      }
+    }
+  });
+  R.counts.spinCases = spinCases;
+  [[9, 1, 'A♯', 70, '♯9'], [9, -1, 'A♭', 68, '♭9'], [9, 0, 'A', 69, '9'], [2, 1, 'A♯', 58, '♯9'],
+    [11, 1, 'C♯', 73, '♯11'], [11, 0, 'C', 72, '11'], [11, -1, 'C', 72, '11'],
+    [13, -1, 'E♭', 75, '♭13'], [13, 0, 'E', 76, '13'], [13, 1, 'E', 76, '13'], [7, 1, 'F', 65, '♭7'], [3, -1, 'B', 59, '3']]
+    .forEach(([n, sp, name, midi, label]) => {
+      const b = TP.ball(g7, n, sp);
+      eq([b.name, b.midi, b.label], [name, midi, label], 'G7 ' + n + '번 스핀 ' + sp);
+    });
+  ok(TP.ball(g7, 11, 1).avoid === false && TP.ball(g7, 11, 0).avoid === true, '밀어치기가 11의 어보이드를 푼다');
+  ok(TP.ball(cm, 9, 1).alt === 0 && TP.ball(am, 9, -1).alt === 0, '딸림7이 아닌 판에서는 스핀이 음을 바꾸지 않는다');
+
+  group('V 쌓기와 보이싱');
+  const put = (t, ns, sp) => ns.reduce((s, n) => TP.addBall(s, TP.ball(t, n, sp || 0)).stack, TP.emptyStack());
+  const sCm = put(cm, [1, 3, 5, 7, 9, 11, 13]);
+  eq(TP.stackName(cm, sCm), 'CM7(9,13)', 'CM7 쌓기 이름');
+  eq(TP.voicing(cm, sCm).map((x) => x.midi), [48, 52, 55, 59, 62, 69], 'CM7(9,13) 보이싱');
+  eq(TP.addBall(TP.emptyStack(), TP.ball(cm, 11)).added, false, '어보이드는 쌓이지 않는다');
+  eq(TP.addBall(TP.emptyStack(), TP.ball(cm, 4)).added, false, '아래 옥타브의 어보이드도 쌓이지 않는다');
+  const sG = [1, 3, 5, 7, 9, 13].reduce((s, n) => TP.addBall(s, TP.ball(g7, n, n === 9 ? -1 : 0)).stack, TP.emptyStack());
+  eq(TP.stackName(g7, sG), 'G7(♭9,13)', 'G7 변화 쌓기 이름');
+  eq(TP.voicing(g7, sG).map((x) => x.midi), [55, 59, 62, 65, 68, 76], 'G7(♭9,13) 보이싱');
+  eq(TP.stackName(am, put(am, [1, 3, 5, 7, 9, 11, 13])), 'Am7(9,11)', 'Am7 쌓기 이름(♭13은 빠진다)');
+  eq(TP.missingTones(TP.emptyStack()), ['R', '3', '5', '7'], '빈 쌓기는 구성음 넷이 없다');
+  eq(TP.missingTones(put(cm, [1, 10, 5, 14])), [], '10번은 3음, 14번은 7음');
+  const d1 = TP.addBall(put(cm, [3]), TP.ball(cm, 10));
+  ok(d1.dup === true && Object.keys(d1.stack.roles).length === 1, '3번과 10번은 같은 역할');
+  const rp = TP.addBall(put(g7, [9]), TP.ball(g7, 9, 1));
+  ok(rp.replaced === '9' && rp.stack.roles['9'].label === '♯9', '9가 ♯9로 바뀐다');
+  for (const t of [cm, g7, am]) {
+    const v = TP.voicing(t, put(t, [1, 3, 5, 7, 9, 11, 13], 0));
+    ok(v.every((x, i) => i === 0 || x.midi >= v[i - 1].midi), t.name + ' 보이싱은 오름차순');
+    ok(v[0].role === 'R', t.name + ' 가장 낮은 음은 근음');
+  }
+
+  group('C 연쇄 화음');
+  eq(TP.progression(keyC, [2, 5]).map((c) => c.name), ['Dm7', 'G7', 'CM7'], '2번 → 5번 → 구멍');
+  eq(TP.progression(keyC, [9, 12]).map((c) => c.name), ['Dm7', 'G7', 'CM7'], '9번과 12번은 2번과 5번의 옥타브');
+  eq(TP.progression(keyC, [6, 2, 5]).map((c) => c.roman), ['VIm7', 'IIm7', 'V7', 'IM7'], '6 → 2 → 5');
+  eq(TP.progression(keyC, [3, 6, 2, 5]).map((c) => c.name), ['Em7', 'Am7', 'Dm7', 'G7', 'CM7'], '3 → 6 → 2 → 5');
+  eq(TP.progression(keyC, [5]).map((c) => c.roman), ['V7', 'IM7'], '5번 하나는 정격종지');
+  eq(TP.progression(keyC, [1, 2, 3, 4, 5]).length, 5, '다섯 공은 뒤의 네 공만');
+  eq(TP.progression(keyC, [7, 3, 6, 2, 5]).map((c) => c.name), ['Em7', 'Am7', 'Dm7', 'G7', 'CM7'], '다섯 공이면 앞의 7번은 빠진다');
+  eq(TP.progression(keyC, [2, 5])[0].midi, [50, 53, 57, 60], 'Dm7 보이싱');
+  eq(TP.chordOn(keyC, 4).tones.map((x) => x.name), ['G', 'B', 'D', 'F'], 'G7의 철자');
+  ok(TP.fourthUp(1, 4) && TP.fourthUp(4, 0) && TP.fourthUp(5, 1) && TP.fourthUp(2, 5) && !TP.fourthUp(4, 1), '근음은 4도 위로');
+  eq([1, 8, 15].map(TP.degreeOfBall), [0, 0, 0], '1·8·15번은 으뜸 도수');
+  keys.forEach((k) => {
+    for (let n = 1; n <= 15; n++) {
+      const c = TP.chordOn(k, TP.degreeOfBall(n));
+      const t = TP.makeTable(k, TP.degreeOfBall(n));
+      const tag = k.name + ' ' + n + '번';
+      eq([c.name, c.roman], [t.name, t.roman], tag + ' 화음은 그 도수의 판');
+      eq(c.midi, t.toneSemis.map((x) => t.rootMidi + x), tag + ' 자리');
+      ok(c.tones.every((x) => Math.abs(x.acc) <= 1), tag + ' 겹표 없음');
+      eq(new Set(c.tones.map((x) => x.letter)).size, 4, tag + ' 글자 넷');
+    }
+    for (const line of [[2, 5], [6, 2, 5], [3, 6, 2, 5], [5]]) {
+      const p = TP.progression(k, line);
+      eq(p[p.length - 1].name, k.name + 'M7', k.name + ' ' + line.join('·') + ' 끝은 으뜸 M7');
+      for (let i = 1; i < p.length; i++) ok(TP.fourthUp(p[i - 1].deg, p[i].deg), k.name + ' ' + line.join('·') + ' ' + i + ' 근음 4도 위');
+    }
+  });
+
+  group('N 이름표와 음이름');
+  keys.forEach((k) => {
+    for (let deg = 0; deg < 7; deg++) {
+      const t = TP.makeTable(k, deg);
+      for (let n = 1; n <= 15; n++) for (const sp of [-1, 0, 1]) {
+        const b = TP.ball(t, n, sp);
+        const li = TP.labelInfo(t, b.label);
+        eq([li.name, li.f, li.slot], [b.name, b.f, b.slot], k.name + ' ' + deg + ' ' + n + '번 ' + sp + ' 이름표 ' + b.label);
+      }
+      ok(TP.labelInfo(t, '8') === null && TP.labelInfo(t, '♭R') === null, k.name + ' ' + deg + ' 이름표가 아닌 것');
+    }
+  });
+
+  group('W 문구의 조사');
+  const BAD = /[A-Za-z0-9♯♭)](은|는|이|가|을|를|과|와|으로|로|이에요|예요|이나|나|랑|이랑)(?![가-힣])/;
+  let texts = 0;
+  keys.forEach((k) => {
+    for (let deg = 0; deg < 7; deg++) {
+      const t = TP.makeTable(k, deg);
+      for (let n = 1; n <= 15; n++) for (const sp of [-1, 0, 1]) {
+        const x = TP.say(t, TP.ball(t, n, sp), sp);
+        for (const line of [x.short, x.long]) { texts++; ok(!BAD.test(line), '조사: ' + line); }
+      }
+    }
+  });
+  R.counts.sayTexts = texts;
+
+  group('D 겹표');
+  ok(TP.hasDouble('B♭♭') && TP.hasDouble('F♯♯') && !TP.hasDouble('C♭') && !TP.hasDouble('E♯'), '겹표 찾기');
+  const dblKeys = { '♭9': [], '♯9': [], '♯11': [], '♭13': [] };
+  keys.forEach((k) => {
+    const v = TP.makeTable(k, 4);
+    [[2, -1, '♭9'], [2, 1, '♯9'], [4, 1, '♯11'], [6, -1, '♭13']].forEach(([n, sp, lab]) => {
+      const b = TP.ball(v, n, sp);
+      eq(b.label, lab, k.name + ' V7 ' + lab);
+      if (TP.hasDouble(b.name)) dblKeys[lab].push(k.name);
+    });
+  });
+  eq(dblKeys, { '♭9': ['C♭', 'D♭', 'G♭'], '♯9': ['C♯', 'E', 'F♯', 'A', 'B'], '♯11': ['C♯', 'F♯'], '♭13': ['C♭', 'G♭'] }, '딸림7 변화음에 겹표가 생기는 조');
+  R.counts.doubleV7 = dblKeys;
+
+  group('H 연쇄 찾기');
+  const H = (a, b, t) => ({ type: 'hit', a, b, t });
+  const P = (id, t) => ({ type: 'pot', id, t });
+  const c1 = TP.chainOf([H(0, 5, 1), H(5, 9, 1.5), P(9, 2)]);
+  eq([c1.balls, c1.resolved], [[5, 9], true], '2구가 들어간다');
+  const c2 = TP.chainOf([H(0, 5, 1), H(5, 9, 1.5)]);
+  eq([c2.balls, c2.resolved], [[5, 9], false], '2구가 들어가지 않는다');
+  eq(TP.chainOf([H(0, 5, 1)]).balls, [5], '한 공은 연쇄가 아니다');
+  eq(TP.chainOf([]), null, '부딪힘이 없다');
+  eq(TP.chainOf([H(3, 4, 1), P(4, 2)]), null, '수구가 닿지 않으면 연쇄가 없다');
+  const c3 = TP.chainOf([P(2, 3), H(2, 7, 2), H(0, 5, 1), H(7, 2, 2.5), H(5, 7, 1.5), P(7, 3)]);
+  eq(c3.balls, [5, 7, 2], '순서가 섞여 들어와도 시간순으로 읽는다');
+  eq(TP.chainOf([H(0, 5, 1), H(5, 9, 1.5), P(9, 0.5)]).resolved, false, '맞기 전에 들어간 공은 풀림이 아니다');
+  eq(TP.chainOf([H(0, 5, 2), H(5, 9, 1), P(9, 3)]).balls, [5], '첫 부딪힘보다 이른 부딪힘은 잇지 않는다');
+  eq(TP.chainOf([H(0, 5, 1), H(5, 9, 1.5), H(0, 9, 1.8), H(9, 5, 2)]).balls, [5, 9], '수구의 두 번째 부딪힘과 되돌아오는 부딪힘은 세지 않는다');
+  eq(TP.chainOf([H(0, 5, 1), H(5, 9, 1.5), H(5, 8, 1.6), P(8, 3)]).balls, [5, 9], '갈라지면 먼저 맞은 쪽을 따른다');
+  eq(TP.chainOf([H(0, 1, 1), H(1, 2, 2), H(2, 3, 3), H(3, 4, 4), H(4, 5, 5), P(5, 6)]).balls.length, 5, '다섯 구까지 따라간다');
+
+  group('A 과제');
+  eq(TP.evalMission(cm, sCm, ['9', '13']).ok, true, 'CM7(9,13) 달성');
+  eq(TP.evalMission(cm, put(cm, [1, 3, 5, 7, 9]), ['9', '13']).missingTensions, ['13'], '13이 빠졌다');
+  eq(TP.evalMission(cm, put(cm, [1, 3, 5, 9, 13]), ['9', '13']).missingTones, ['7'], '7음이 빠졌다');
+  eq(TP.evalMission(cm, put(cm, [1, 3, 5, 9, 13]), ['9', '13']).ok, false, '구성음이 빠지면 달성이 아니다');
+  eq(TP.evalMission(g7, sG, ['♭9', '13']).ok, true, 'G7(♭9,13) 달성');
+  eq(TP.evalMission(g7, put(g7, [1, 3, 5, 7, 9, 13], 1), ['♭9', '13']).missingTensions, ['♭9'], '밀어치기로는 ♭9가 아니다');
+  eq(TP.evalMission(cm, put(cm, [1, 3, 5, 7, 9, 13]), ['9']).extra, ['13'], '더 쌓은 것');
+  eq(TP.missionName(g7, ['♭9', '13']), 'G7(♭9,13)', '과제 이름');
+
+  group('X 공 색');
+  for (let n = 2; n <= 7; n++) ok(TP.colorKey(n) === TP.colorKey(n + 7), n + '번과 ' + (n + 7) + '번은 같은 색');
+  ok(TP.colorKey(1) === TP.colorKey(15), '1번과 15번은 같은 색');
+  ok(TP.colorKey(8) === 8 && [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].every((n) => TP.colorKey(n) !== 8), '검은색은 8번뿐');
+  eq(new Set([1, 2, 3, 4, 5, 6, 7].map(TP.colorKey)).size, 7, '일곱 음이름은 일곱 색');
+
+  R.total = R.pass + R.fail;
+  return R;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = runTheoryTests;
+
 </script>
 <script>
 /*@@TESTS_FLOW@@*/
