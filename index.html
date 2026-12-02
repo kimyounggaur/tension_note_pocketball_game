@@ -1861,6 +1861,180 @@ if (typeof module !== 'undefined' && module.exports) module.exports = runFlowTes
 
 </script>
 <script>
+/* 텐션포켓볼 2D 화면 (VIEW2D) — SVG로 판을 그린다.
+ * 화면 층이다. 앱이 넘겨 주는 장면(snap)을 그리기만 하고 게임 상태를 바꾸지 않는다.
+ * 접점은 VIEW3D와 같다: create(host, opt) → { kind, frame(v, now), pick(cx, cy), toTable(cx, cy), cam(), setCam(c), info(), dispose() }
+ * 그림 코드는 v1.0(77fef59) APP 칸의 판 그림을 옮긴 것이다. S를 읽던 곳만 장면 v를 읽게 바꿨다.
+ */
+const VIEW2D = (() => {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const DARK_NUM = { 1: true, 5: true };
+  function create(host, opt) {
+    const P = PHYS, COLORS = opt.colors, FONT = opt.font;
+    const tbl = host.querySelector('#tbl');
+    tbl.style.display = '';
+    tbl.textContent = '';
+    const mk = (tag, attrs, parent) => {
+      const el = document.createElementNS(NS, tag);
+      for (const k of Object.keys(attrs || {})) el.setAttribute(k, String(attrs[k]));
+      if (parent) parent.appendChild(el);
+      return el;
+    };
+    tbl.setAttribute('viewBox', [-P.PAD - 0.2, -P.PAD - 0.2, P.W + 2 * P.PAD + 0.4, P.H + 2 * P.PAD + 0.4].join(' '));
+    const defs = mk('defs', null, tbl);
+    const feltG = mk('radialGradient', { id: 'felt', cx: 0.5, cy: 0.5, r: 0.75 }, defs);
+    mk('stop', { offset: 0, 'stop-color': '#12805a' }, feltG);
+    mk('stop', { offset: 1, 'stop-color': '#0b5a3f' }, feltG);
+    const shineG = mk('radialGradient', { id: 'shine', cx: 0.38, cy: 0.34, r: 0.7 }, defs);
+    mk('stop', { offset: 0, 'stop-color': '#ffffff', 'stop-opacity': 0.42 }, shineG);
+    mk('stop', { offset: 0.45, 'stop-color': '#ffffff', 'stop-opacity': 0 }, shineG);
+    mk('stop', { offset: 1, 'stop-color': '#000000', 'stop-opacity': 0.3 }, shineG);
+    mk('rect', { x: -P.PAD, y: -P.PAD, width: P.W + 2 * P.PAD, height: P.H + 2 * P.PAD, rx: 0.55, fill: '#5a3820', stroke: '#3b2412', 'stroke-width': 0.08 }, tbl);
+    mk('rect', { x: 0, y: 0, width: P.W, height: P.H, fill: 'url(#felt)' }, tbl);
+    P.POCKETS.forEach(([px, py]) => mk('circle', { cx: px, cy: py, r: 0.74, fill: '#04060a' }, tbl));
+
+    const aimG = mk('g', null, tbl);
+    const stick = mk('line', { stroke: '#d9b27a', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
+    const tip = mk('line', { stroke: '#2a6fb0', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
+    const aimLine = mk('line', { stroke: 'rgba(255,255,255,0.75)', 'stroke-width': 0.07, 'stroke-dasharray': '0.3 0.25' }, aimG);
+    const ghost = mk('circle', { r: 0.5, fill: 'none', stroke: 'rgba(255,255,255,0.8)', 'stroke-width': 0.06 }, aimG);
+    const objLine = mk('line', { stroke: 'rgba(224,176,74,0.95)', 'stroke-width': 0.08 }, aimG);
+    const ringG = mk('g', null, tbl);
+    const rings = [0, 1, 2, 3].map(() => mk('circle', { r: 0.78, fill: 'none', stroke: '#f2d58a', 'stroke-width': 0.12, 'stroke-dasharray': '0.32 0.18' }, ringG));
+    const pickRing = mk('circle', { r: 0.72, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.07 }, ringG);
+    const focusRings = [0, 1, 2].map(() => mk('circle', { r: 0.92, fill: 'none', stroke: '#e0b04a', 'stroke-width': 0.1 }, ringG));
+    const ballLayer = mk('g', null, tbl);
+    const nodes = {};
+    for (let id = 0; id <= 15; id++) {
+      const g = mk('g', { class: 'ball' }, ballLayer);
+      g.style.display = 'none';
+      if (id === 0) mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
+      else if (id <= 8) mk('circle', { r: 0.5, fill: COLORS[TP.colorKey(id)] }, g);
+      else {
+        const cp = mk('clipPath', { id: 'band' + id }, defs);
+        mk('circle', { r: 0.5 }, cp);
+        mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
+        mk('rect', { x: -0.5, y: -0.34, width: 1, height: 0.68, fill: COLORS[TP.colorKey(id)], 'clip-path': 'url(#band' + id + ')' }, g);
+      }
+      mk('circle', { r: 0.5, fill: 'url(#shine)' }, g);
+      mk('circle', { r: 0.5, fill: 'none', stroke: '#f4f4ee', 'stroke-opacity': 0.8, 'stroke-width': 0.05 }, g);
+      if (id > 0) {
+        const tx = mk('text', { x: 0, y: 0.03, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 0.64, 'font-weight': 700, fill: DARK_NUM[TP.colorKey(id)] ? '#1a1204' : '#ffffff', 'font-family': FONT }, g);
+        tx.textContent = String(id);
+      }
+      nodes[id] = g;
+    }
+    const spinDot = mk('circle', { r: 0.11, fill: '#e0b04a' }, tbl);
+    spinDot.style.display = 'none';
+
+    function placeBall(id, x, y, sc) {
+      const n = nodes[id];
+      if (sc <= 0.001) { n.style.display = 'none'; return; }
+      n.style.display = '';
+      n.setAttribute('transform', 'translate(' + x.toFixed(3) + ' ' + y.toFixed(3) + ') scale(' + sc.toFixed(3) + ')');
+    }
+    function setLine(el, x1, y1, x2, y2) {
+      el.setAttribute('x1', x1.toFixed(3)); el.setAttribute('y1', y1.toFixed(3));
+      el.setAttribute('x2', x2.toFixed(3)); el.setAttribute('y2', y2.toFixed(3));
+    }
+    function ballsAt(r, t) {
+      const out = [];
+      const f = Math.min(r.nF - 1, Math.max(0, t * 60));
+      const f0 = Math.floor(f), f1 = Math.min(r.nF - 1, f0 + 1), a = f - f0;
+      for (let i = 0; i < r.N; i++) {
+        const id = r.ids[i];
+        const pt = r.potT[id];
+        let x, y, sc = 1;
+        if (pt !== undefined && t >= pt) {
+          if (t >= pt + P.POT_T) continue;
+          sc = 1 - (t - pt) / P.POT_T;
+          x = r.potPos[id][0]; y = r.potPos[id][1];
+        } else {
+          const o0 = (f0 * r.N + i) * 2, o1 = (f1 * r.N + i) * 2;
+          x = r.frames[o0] + (r.frames[o1] - r.frames[o0]) * a;
+          y = r.frames[o0 + 1] + (r.frames[o1 + 1] - r.frames[o0 + 1]) * a;
+        }
+        out.push({ id, x, y, sc });
+      }
+      return out;
+    }
+    function frame(v) {
+      const rolling = v.mode === 'rolling' && !!v.shot;
+      const list = rolling ? ballsAt(v.shot.res, v.shot.t) : v.balls.map((b) => ({ id: b.id, x: b.x, y: b.y, sc: 1 }));
+      const seen = {};
+      for (const b of list) { placeBall(b.id, b.x, b.y, b.sc); seen[b.id] = true; }
+      for (let id = 0; id <= 15; id++) if (!seen[id]) nodes[id].style.display = 'none';
+      const called = !rolling ? v.called : null;
+      rings.forEach((rg, i) => {
+        const id = called && called.balls[i];
+        const b = id && v.balls.find((x) => x.id === id);
+        rg.style.display = b ? '' : 'none';
+        if (b) { rg.setAttribute('cx', b.x.toFixed(3)); rg.setAttribute('cy', b.y.toFixed(3)); rg.setAttribute('stroke', v.fixing ? '#ffffff' : '#f2d58a'); }
+      });
+      const pk = v.mode === 'play' && !called && v.cand && v.cand.balls.length === 1 ? v.balls.find((x) => x.id === v.cand.balls[0]) : null;
+      pickRing.style.display = pk ? '' : 'none';
+      focusRings.forEach((rg, i) => {
+        const fb = v.mode === 'play' && v.rings[i] !== undefined ? v.balls.find((x) => x.id === v.rings[i]) : null;
+        rg.style.display = fb ? '' : 'none';
+        if (fb) { rg.setAttribute('cx', fb.x.toFixed(3)); rg.setAttribute('cy', fb.y.toFixed(3)); }
+      });
+      if (pk) { pickRing.setAttribute('cx', pk.x.toFixed(3)); pickRing.setAttribute('cy', pk.y.toFixed(3)); }
+      const c = v.balls.find((b) => b.id === 0);
+      const aiming = v.mode === 'play' && !!c;
+      aimG.style.display = aiming ? '' : 'none';
+      spinDot.style.display = aiming && v.spin !== 0 ? '' : 'none';
+      if (!aiming) return;
+      const rr = P.ray(v.balls, c, v.aim);
+      const pull = 0.9 + v.power * 2.2, ux = -rr.dx, uy = -rr.dy;
+      setLine(stick, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 9), c.y + uy * (pull + 9));
+      setLine(tip, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 0.35), c.y + uy * (pull + 0.35));
+      if (v.assist) {
+        setLine(aimLine, c.x, c.y, rr.gx, rr.gy);
+        ghost.style.display = rr.hit ? '' : 'none';
+        objLine.style.display = rr.hit ? '' : 'none';
+        if (rr.hit) {
+          ghost.setAttribute('cx', rr.gx.toFixed(3)); ghost.setAttribute('cy', rr.gy.toFixed(3));
+          setLine(objLine, rr.hit.x, rr.hit.y, rr.hit.x + rr.ox * 3, rr.hit.y + rr.oy * 3);
+        }
+      } else {
+        setLine(aimLine, c.x, c.y, c.x + rr.dx * 2.2, c.y + rr.dy * 2.2);
+        ghost.style.display = 'none';
+        objLine.style.display = 'none';
+      }
+      spinDot.setAttribute('cx', c.x.toFixed(3));
+      spinDot.setAttribute('cy', (c.y - v.spin * 0.22).toFixed(3));
+    }
+    const toTable = (cx, cy) => {
+      const m = tbl.getScreenCTM();
+      if (!m) return null;
+      const p = tbl.createSVGPoint();
+      p.x = cx; p.y = cy;
+      const q = p.matrixTransform(m.inverse());
+      return [q.x, q.y];
+    };
+    // 2D는 v1.0과 같다: 누른 점에서 판 단위 0.85 안의 가장 가까운 공
+    function pick(cx, cy, balls) {
+      const q = toTable(cx, cy);
+      if (!q) return null;
+      let best = null, d = 0.85;
+      for (const b of balls) { if (b.id === 0) continue; const e = Math.hypot(b.x - q[0], b.y - q[1]); if (e < d) { d = e; best = b.id; } }
+      return best;
+    }
+    function info() { const m = tbl.getScreenCTM(); return { kind: '2d', cam: 'top', scale: m ? m.a : 0 }; }
+    function project(id, balls) {
+      const b = balls.find((x) => x.id === id), m = tbl.getScreenCTM();
+      if (!b || !m) return null;
+      const p = tbl.createSVGPoint(); p.x = b.x; p.y = b.y;
+      const q = p.matrixTransform(m); return [q.x, q.y];
+    }
+    function dispose() { tbl.textContent = ''; tbl.style.display = 'none'; }
+    return { kind: '2d', frame, pick, toTable, project, cam: () => 'top', setCam() {}, drag: () => 'point', info, dispose, resize() {} };
+  }
+  return { create };
+})();
+</script>
+<script>
 /* 텐션포켓볼 스파이크 2 — 앱 1/3: 저장, 오디오, 상태 */
 (() => {
 'use strict';
