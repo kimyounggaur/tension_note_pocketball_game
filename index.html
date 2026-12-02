@@ -96,6 +96,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
     <div class="grow" id="stages"></div>
     <div class="sheet-row">
       <button class="btn" id="btn-assist" type="button" aria-pressed="true">보조선 켬</button>
+      <button class="btn" id="btn-bgm" type="button" aria-pressed="false">배경음악 켜기</button>
       <button class="btn" id="btn-open" type="button" aria-pressed="true">모든 단 열기</button>
       <button class="btn" id="btn-wipe" type="button">기록 지우기</button>
     </div>
@@ -1840,7 +1841,9 @@ let SAVE = IO.load().save;
 const persist = () => { try { IO.store(SAVE); } catch (e) { /* 메모리로 이어 간다 */ } };
 
 /* ---------- 오디오: 합성음만, 오디오 클록에 예약, 묶음으로 취소 ---------- */
-const A = { ctx: null, master: null, wave: null, noise: null, group: new Set(), on: SAVE.settings.sound };
+// 배경음악 패드의 값(D19): 세기 0.03, 줄일 때 0.01(화음 공개 구간은 0), 0.05초 안에 내리고 0.4초 뒤 되돌린다.
+const PAD = { sec: 8, gain: 0.03, duck: 0.01, fall: 0.05, len: 0.4, rise: 0.1 };
+const A = { ctx: null, master: null, wave: null, noise: null, group: new Set(), on: SAVE.settings.sound, bgm: SAVE.settings.bgm, padGain: null, pad: null, padSeq: 0, padWait: null };
 function buildAudio() {
   const c = A.ctx;
   const comp = c.createDynamicsCompressor();
@@ -1848,6 +1851,9 @@ function buildAudio() {
   A.master.gain.value = 0.85;
   A.master.connect(comp);
   comp.connect(c.destination);
+  A.padGain = c.createGain();
+  A.padGain.gain.value = PAD.gain;
+  A.padGain.connect(A.master);
   A.wave = c.createPeriodicWave(new Float32Array([0, 1, 0.5, 0.3, 0.15, 0.08]), new Float32Array(6));
   const len = Math.floor(c.sampleRate * 0.2);
   const buf = c.createBuffer(1, len, c.sampleRate);
@@ -1856,6 +1862,13 @@ function buildAudio() {
   A.noise = buf;
 }
 const audioRunning = () => !!A.ctx && A.on && A.ctx.state === 'running';
+// 소리 장치의 상태가 바뀔 때: 멈추면(전화, 앱 전환) 패드를 멈추고 다시 살리지 않는다. 처음 깨어나는 것만 기다리던 패드를 시작한다.
+function onAudioState() {
+  if (!A.ctx) return;
+  if (A.ctx.state !== 'running') stopPad();
+  else if (A.padWait !== null && A.padWait === S.mid && (S.mode === 'play' || S.mode === 'rolling')) startPad();
+  syncSound();
+}
 function syncSound() {
   const on = audioRunning();
   const b = $('btn-sound');
@@ -1867,7 +1880,7 @@ function unlock() {
   try {
     if (!A.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) { A.ctx = new AC(); buildAudio(); A.ctx.onstatechange = syncSound; }
+      if (AC) { A.ctx = new AC(); buildAudio(); A.ctx.onstatechange = onAudioState; }
     }
     if (A.ctx && A.ctx.state !== 'running') {
       const p = A.ctx.resume();
@@ -1905,6 +1918,98 @@ function cancelGroup() {
   for (const n of Array.from(A.group)) { try { n.stop(); } catch (e) { /* 이미 끝남 */ } }
   A.group.clear();
 }
+
+/* ---------- 배경음악(D19): 그 판의 화음을 8초 패드로 한 번 렌더해 돌린다 ----------
+   패드는 샷의 묶음(A.group)과 따로 둔다. 치기마다 묶음을 멈추므로 같이 넣으면 패드가 끊긴다.
+   멈추는 곳: 지도를 열 때, 다른 임무를 시작할 때, 소리를 끌 때, 소리 장치가 멈출 때(stopPad). */
+function padMidis(m) {
+  const t = m.ask === 'combo' ? TP.makeTable(m.key, 0) : m.table;
+  return [t.rootMidi - 12, t.rootMidi + t.toneSemis[1], t.rootMidi + t.toneSemis[3]];
+}
+function renderPad(midis, rate, done) {
+  const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OC) return;
+  const oc = new OC(1, Math.round(rate * PAD.sec), rate);
+  const wave = oc.createPeriodicWave(new Float32Array([0, 1, 0.5, 0.3, 0.15, 0.08]), new Float32Array(6));
+  midis.forEach((m) => {
+    const o = oc.createOscillator(), g = oc.createGain();
+    o.setPeriodicWave(wave);
+    o.frequency.setValueAtTime(TP.freq(m), 0);
+    g.gain.setValueAtTime(0, 0);
+    g.gain.linearRampToValueAtTime(1 / midis.length, 0.8);
+    g.gain.setValueAtTime(1 / midis.length, 7.2);
+    g.gain.linearRampToValueAtTime(0, PAD.sec);
+    o.connect(g); g.connect(oc.destination);
+    o.start(0);
+  });
+  const p = oc.startRendering();
+  if (p && p.then) p.then((b) => done(b), () => { /* 렌더가 안 되면 패드 없이 계속한다 */ });
+  else oc.oncomplete = (e) => done(e.renderedBuffer);
+}
+function startPad() {
+  stopPad();
+  if (!A.bgm || !A.on || !A.ctx || !S.model) return;
+  if (A.ctx.state !== 'running') { A.padWait = S.mid; return; }
+  const seq = A.padSeq;
+  renderPad(padMidis(S.model), A.ctx.sampleRate, (buf) => {
+    if (seq !== A.padSeq || !A.bgm || !audioRunning()) return;   // 렌더하는 동안 멈춤이 왔으면 결과를 버린다
+    const src = A.ctx.createBufferSource(), g = A.ctx.createGain();
+    src.buffer = buf; src.loop = true;
+    src.connect(g); g.connect(A.padGain);
+    A.padGain.gain.cancelScheduledValues(0);
+    A.padGain.gain.setValueAtTime(PAD.gain, A.ctx.currentTime);
+    src.start();
+    A.pad = { src, g };
+  });
+}
+function stopPad() {
+  A.padSeq++;
+  A.padWait = null;
+  const p = A.pad;
+  A.pad = null;
+  if (!p || !A.ctx) return;
+  try {
+    const t = A.ctx.currentTime;
+    p.g.gain.cancelScheduledValues(t);
+    p.g.gain.setValueAtTime(p.g.gain.value, t);
+    p.g.gain.linearRampToValueAtTime(0, t + 0.05);
+    p.src.stop(t + 0.06);
+  } catch (e) { /* 이미 멈췄다 */ }
+}
+// 줄임 계획: 구간마다 0.05초 안에 0.01로 내리고(화음 공개 구간은 0으로) 끝나면 되돌린다. 겹치는 구간은 하나로 묶는다.
+function duckPlan(items) {
+  const w = items.map((x) => ({ a: x.t, b: x.t + x.len, z: x.zero ? x.t : Infinity })).sort((p, q) => p.a - q.a);
+  const spans = [];
+  for (const x of w) {
+    const last = spans[spans.length - 1];
+    if (last && x.a < last.b + PAD.rise) { last.b = Math.max(last.b, x.b); last.z = Math.min(last.z, x.z); }
+    else spans.push({ a: x.a, b: x.b, z: x.z });
+  }
+  const ops = [];
+  for (const s of spans) {
+    ops.push(['set', PAD.gain, s.a]);
+    if (s.z - s.a > PAD.fall) {
+      ops.push(['ramp', PAD.duck, s.a + PAD.fall]);
+      if (s.z < Infinity) { ops.push(['set', PAD.duck, s.z]); ops.push(['ramp', 0, s.z + PAD.fall]); }
+    } else ops.push(['ramp', 0, s.a + PAD.fall]);
+    ops.push(['set', s.z < Infinity ? 0 : PAD.duck, s.b]);
+    ops.push(['ramp', PAD.gain, s.b + PAD.rise]);
+  }
+  return ops;
+}
+function duckPad(items) {
+  if (!A.pad || !A.padGain || !items.length) return;
+  const g = A.padGain.gain;
+  duckPlan(items).forEach((o) => { if (o[0] === 'set') g.setValueAtTime(o[1], o[2]); else g.linearRampToValueAtTime(o[1], o[2]); });
+}
+// 샷의 줄임 자리: 공끼리 부딪힘, 공의 음, 화음, 부딪힘(clash)은 0.4초, 화음 공개는 울리는 동안 내내.
+function shotDucks(sh) {
+  const items = [];
+  for (const e of sh.res.events) if (e.type === 'hit') items.push({ t: sh.t0 + e.t, len: PAD.len });
+  for (const x of sh.out.ev.music) items.push(x.kind === 'reveal' ? { t: sh.t0 + x.t, len: x.dur, zero: true } : { t: sh.t0 + x.t, len: PAD.len });
+  return items;
+}
+
 // 음높이가 있는 소리는 판 위 공의 음과 그 화음뿐이다.
 function playMusic(list, t0) {
   for (const x of list) {
@@ -1923,12 +2028,14 @@ function scheduleShot(sh) {
     else if (e.type === 'pot') clack(sh.t0 + e.t, 0.5, 420);
   }
   playMusic(sh.out.ev.music, sh.t0);
+  duckPad(shotDucks(sh));
 }
 const clockNow = (mode) => (mode === 'audio' ? A.ctx.currentTime : performance.now() / 1000);
 // 굴림 시각: 소리 장치가 멈추면(전화, 앱 전환) 벽시계로 이어 간다. 남은 예약 소리는 버린다.
 function shotTime(sh) {
   if (sh.mode === 'audio' && !audioRunning()) {
     cancelGroup();
+    stopPad();
     sh.t0 = performance.now() / 1000 - sh.lastT;
     sh.mode = 'perf';
   }
@@ -1961,6 +2068,7 @@ const stageOf = (n) => SEEDS.STAGES[n - 1];
 const unlockedStage = (n) => S.openAll || FLOW.unlocked(n, SAVE.records);
 function openMap() {
   cancelGroup();
+  stopPad();
   S.shot = null;
   renderMap();
   setState('map');
@@ -2000,6 +2108,7 @@ function firstHint(m) {
 }
 function startMission(id) {
   cancelGroup();
+  stopPad();
   const seed = SEEDS.byId(id);
   S.mid = id;
   S.model = FLOW.buildModel(seed);
@@ -2011,6 +2120,7 @@ function startMission(id) {
   setMsg(firstHint(S.model));
   updateCand();
   setState('play');
+  startPad();
 }
 function stageEnd() {
   const n = S.plan.stage;
@@ -2059,7 +2169,10 @@ function aimAtCall(call) {
 function clashSound(call) {
   if (!audioRunning() || S.model.ask === 'combo') return;
   const b = TP.ball(S.model.table, call.balls[0], call.spin || 0);
-  if (b.avoid && b.clash) playMusic([{ kind: 'clash', t: 0, midi: [b.midi, b.clash.midi] }], A.ctx.currentTime + 0.03);
+  if (b.avoid && b.clash) {
+    playMusic([{ kind: 'clash', t: 0, midi: [b.midi, b.clash.midi] }], A.ctx.currentTime + 0.03);
+    duckPad([{ t: A.ctx.currentTime + 0.03, len: PAD.len }]);
+  }
 }
 function pressMain() {
   if (S.mode !== 'play') return null;
@@ -2071,6 +2184,7 @@ function pressMain() {
   S.fst = r.st;
   S.lastConfirm = { type: r.ev.type, code: r.ev.code || null, call, text: r.ev.text };
   setMsg(r.ev.text);
+  if (r.ev.type === 'ok' && A.ctx) duckPad([{ t: A.ctx.currentTime + 0.02, len: PAD.len }]);
   if (r.ev.type === 'wrong1' || r.ev.type === 'wrong2') {
     if (r.ev.code === 'avoid') clashSound(call);
     if (r.ev.type === 'wrong2' && r.st.fix) aimAtCall(r.st.fix);
@@ -2369,6 +2483,8 @@ function renderMap() {
   if (S.stageMsg) { const p = document.createElement('p'); p.textContent = S.stageMsg; box.appendChild(p); }
   $('btn-assist').setAttribute('aria-pressed', String(S.assist));
   $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
+  $('btn-bgm').setAttribute('aria-pressed', String(A.bgm));
+  $('btn-bgm').textContent = A.bgm ? '배경음악 끄기' : '배경음악 켜기';
   $('btn-open').setAttribute('aria-pressed', String(S.openAll));
   $('btn-open').textContent = S.openAll ? '모든 단 열림' : '차례대로 열기';
 }
@@ -2470,10 +2586,11 @@ $('btn-map').addEventListener('click', () => { if (S.mode !== 'rolling') openMap
 $('btn-start').addEventListener('click', () => beginStage());
 $('btn-next').addEventListener('click', () => nextMission());
 $('btn-assist').addEventListener('click', () => { S.assist = !S.assist; SAVE = STORE.setSetting(SAVE, 'assist', S.assist); persist(); renderMap(); });
+$('btn-bgm').addEventListener('click', () => { A.bgm = !A.bgm; SAVE = STORE.setSetting(SAVE, 'bgm', A.bgm); persist(); if (!A.bgm) stopPad(); renderMap(); });
 $('btn-open').addEventListener('click', () => { S.openAll = !S.openAll; renderMap(); });
 $('btn-wipe').addEventListener('click', () => { SAVE = STORE.setSetting(STORE.empty(), 'assist', S.assist); persist(); S.stageMsg = '기록을 지웠어요.'; renderMap(); });
 $('btn-sound').addEventListener('click', () => {
-  if (A.on && audioRunning()) { A.on = false; cancelGroup(); } else { A.on = true; unlock(); }
+  if (A.on && audioRunning()) { A.on = false; cancelGroup(); stopPad(); } else { A.on = true; unlock(); }
   SAVE = STORE.setSetting(SAVE, 'sound', A.on); persist();
   syncSound();
 });
@@ -2512,7 +2629,7 @@ setState('map');
 requestAnimationFrame(loop);
 
 window.__spike = {
-  version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF,
+  version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF, A, PAD, duckPlan, padMidis,
   info() {
     const m = tbl.getScreenCTM();
     return {
