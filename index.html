@@ -93,7 +93,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 [data-compact="1"] .sheet-row{grid-template-columns:repeat(auto-fit,minmax(50px,1fr))}
 [data-compact="1"] #stages{gap:4px}
 [data-compact="1"] .stagebtn{height:44px}
+.play{touch-action:none}
+.play canvas.gl{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;border-radius:8px}
+[data-view="3d"] #tbl{display:none}
+#btn-cam{width:100%;height:44px;flex:none;padding:0 2px;font-size:12px;line-height:14px}
+[data-view="3d"] #btn-sound{display:none}
+[data-view="3d"] #btn-sound-map{display:block}
+.note{font-size:12px;line-height:16px;color:var(--muted);margin:4px 0 0}
 </style>
+<script id="three-js" async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body data-mode="boot">
 <div id="app">
@@ -118,6 +126,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
       <button class="btn spin" id="btn-spin-mid" type="button" aria-pressed="true" aria-label="중심, 스핀 없음"><span class="sym">○</span><span class="lab">중심</span></button>
       <button class="btn spin" id="btn-spin-dn" type="button" aria-pressed="false" aria-label="끌기, 끌어치기 플랫 쪽"><span class="sym">♭</span><span class="lab">끌기</span></button>
       <button class="btn" id="btn-sound" type="button">소리 켜기</button>
+      <button class="btn" id="btn-cam" type="button" hidden>위에서</button>
     </div>
   </div>
   <div class="selftest" id="selftest" hidden>검사 중</div>
@@ -135,9 +144,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
       <button class="btn" id="btn-assist" type="button" aria-pressed="true">보조선 켬</button>
       <button class="btn" id="btn-bgm" type="button" aria-pressed="false">배경음악 켜기</button>
       <button class="btn" id="btn-sound-map" type="button" aria-pressed="false">소리 켜기</button>
+      <button class="btn" id="btn-view" type="button" aria-pressed="true">3D 보기 켬</button>
+      <button class="btn" id="btn-quality" type="button" hidden>화질 보통</button>
       <button class="btn" id="btn-wipe" type="button">기록 지우기</button>
       <button class="btn" id="btn-open" type="button" aria-pressed="false" hidden>모든 단 열림</button>
     </div>
+    <p class="note" id="view-note" hidden></p>
+    <p class="note" id="view-stat"></p>
   </div>
   <div class="sheet" id="sheet-intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" aria-describedby="intro-lines" hidden>
     <h2 id="intro-title"></h2>
@@ -3397,9 +3410,16 @@ function finishMission() {
 }
 
 /* 텐션포켓볼 스파이크 2 — 앱 3/3: 판 그림, 화면 글자, 입력, 자가검사, 시작 */
-/* ---------- 화면 층: 장면(snap)을 그리기만 하고 상태를 바꾸지 않는다. 3D1 단계에서는 VIEW2D 하나다 ---------- */
+/* ---------- 화면 층: VIEW3D(기본) 또는 VIEW2D. 둘 다 장면(snap)을 그리기만 하고 상태를 바꾸지 않는다 ---------- */
 const host = document.querySelector('.play');
+const VIEW_KEY = 'tpb_view_v1';   /* 보기 설정은 저장 파일(tpb_save_v1, version 1)과 따로 둔다 */
+const viewPref = (() => {
+  const d = { view: '3d', cam: 'cue', q: -1 };
+  try { const o = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { view: o.view === '2d' ? '2d' : '3d', cam: o.cam === 'top' ? 'top' : 'cue', q: [0, 1, 2].includes(o.q) ? o.q : -1 }; } catch (e) { return d; }
+})();
+const saveViewPref = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(viewPref)); } catch (e) { /* 메모리에만 둔다 */ } };
 let VIEW = null;
+let viewNote = '';   /* 3D를 켜지 못한 까닭: 지도 아래에 한 줄로 보인다 */
 function snap() {
   const sh = S.shot;
   return {
@@ -3412,10 +3432,54 @@ function snap() {
 }
 function useView(kind) {
   if (VIEW) { try { VIEW.dispose(); } catch (e) { /* 무시 */ } VIEW = null; }
-  VIEW = VIEW2D.create(host, { colors: COLORS, font: FONT });
+  if (kind === '3d') {
+    try {
+      if (threeState === 'loading') throw new Error('LOADING');
+      if (!window.THREE) throw new Error('THREE');
+      if (!VIEW3D.available()) throw new Error('WebGL');
+      VIEW = VIEW3D.create(host, {
+        colors: COLORS, font: FONT, cam: viewPref.cam, quality: viewPref.q,
+        onLost: () => { viewNote = '3D 그림이 멈춰서 2D로 바꿨어요.'; useView('2d'); renderMap(); },
+      });
+      viewNote = '';
+    } catch (e) {
+      viewNote = e.message === 'LOADING' ? '3D를 불러오는 중이에요. 다 불러오면 3D로 바뀌어요.' : e.message === 'THREE' ? '3D를 불러오지 못해서 2D로 보여요.' : '이 기기에서는 3D를 켤 수 없어서 2D로 보여요.';
+      VIEW = null;
+    }
+  }
+  if (!VIEW) VIEW = VIEW2D.create(host, { colors: COLORS, font: FONT });
   document.body.setAttribute('data-view', VIEW.kind);
+  if (TEST && SELF) {
+    const r = VIEW.kind === '3d' ? VIEW.tests() : null;
+    SELF.three = r;
+    $('selftest').textContent = '이론 검사 ' + SELF.theory.pass + '/' + SELF.theory.total + ' · 흐름 검사 ' + SELF.flow.pass + '/' + SELF.flow.total + (r ? ' · 3D 검사 ' + r.pass + '/' + r.total : ' · 2D');
+  }
+  syncCamBtn();
 }
-function bootView() { useView('2d'); }
+const whenIdle = (fn) => { const w = () => (S.mode === 'rolling' ? setTimeout(w, 200) : fn()); w(); };
+/* Three.js는 async로 불러온다. 불러오는 동안은 2D다(처음 화면은 지도가 판을 덮고 있다). 다 불러오면 굴리는 중이 아닐 때 3D로 바꾼다. */
+let threeState = window.THREE ? 'ok' : 'loading';
+function bootView() {
+  if (threeState === 'loading') {
+    const tag = document.getElementById('three-js');
+    tag.addEventListener('load', () => { threeState = 'ok'; if (viewPref.view === '3d') whenIdle(() => { useView('3d'); renderMap(); }); });
+    tag.addEventListener('error', () => { threeState = 'fail'; if (viewPref.view === '3d') { viewNote = '3D를 불러오지 못해서 2D로 보여요.'; renderMap(); } });
+  }
+  useView(viewPref.view);
+}
+const camBtn = $('btn-cam');
+function syncCamBtn() {
+  const on3d = !!VIEW && VIEW.kind === '3d';
+  camBtn.hidden = !on3d;
+  if (on3d) { const c = VIEW.cam(); camBtn.textContent = c === 'cue' ? '위에서' : '큐 뒤'; camBtn.setAttribute('aria-label', c === 'cue' ? '위에서 보기로 바꾸기' : '큐 뒤에서 보기로 바꾸기'); }
+}
+function toggleCam() {
+  if (!VIEW || VIEW.kind !== '3d') return;
+  viewPref.cam = VIEW.cam() === 'cue' ? 'top' : 'cue';
+  VIEW.setCam(viewPref.cam);
+  saveViewPref();
+  syncCamBtn();
+}
 let lastCand = '';
 function loop() {
   if (S.mode === 'rolling') advance();
@@ -3640,6 +3704,15 @@ function renderMap() {
   $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
   $('btn-bgm').setAttribute('aria-pressed', String(A.bgm));
   $('btn-bgm').textContent = A.bgm ? '배경음악 끄기' : '배경음악 켜기';
+  $('btn-view').setAttribute('aria-pressed', String(viewPref.view === '3d'));
+  $('btn-view').textContent = viewPref.view === '3d' ? '3D 보기 켬' : '3D 보기 끔';
+  const vq = VIEW && VIEW.kind === '3d' ? VIEW.quality() : null;
+  $('btn-quality').hidden = !vq;
+  if (vq) $('btn-quality').textContent = '화질 ' + vq.name;
+  $('view-note').hidden = !viewNote;
+  $('view-note').textContent = viewNote;
+  const vs = VIEW ? VIEW.info() : null;   /* 폰에서 잴 값: 겨누고 굴리는 동안의 프레임 간격(ms)과 그리기 수 */
+  $('view-stat').textContent = vs && vs.kind === '3d' ? '3D · 화질 ' + vs.quality + ' · 그리기 ' + vs.calls + ' · 프레임 ' + vs.playEma.toFixed(1) + 'ms' : '2D 화면';
   $('btn-open').hidden = !TEST;
   $('btn-open').setAttribute('aria-pressed', String(S.openAll));
   $('btn-open').textContent = S.openAll ? '모든 단 열림' : '모든 단 열기';
@@ -3689,6 +3762,7 @@ const endAim = () => { dragAim = null; };
 host.addEventListener('pointerup', endAim);
 host.addEventListener('pointercancel', endAim);
 host.addEventListener('contextmenu', (e) => e.preventDefault());
+camBtn.addEventListener('click', toggleCam);
 
 function setPower(p) { S.power = Math.max(0, Math.min(1, p)); renderUi(); }
 // 키보드로 공 고르기: 수구에서 본 각도 차례로 다음(e)·앞(q) 공을 고르고 그 공을 겨눈다.
@@ -3750,6 +3824,8 @@ $('btn-next').addEventListener('click', () => nextMission());
 $('btn-assist').addEventListener('click', () => { S.assist = !S.assist; SAVE = STORE.setSetting(SAVE, 'assist', S.assist); persist(); renderMap(); });
 $('btn-bgm').addEventListener('click', () => { A.bgm = !A.bgm; SAVE = STORE.setSetting(SAVE, 'bgm', A.bgm); persist(); if (!A.bgm) stopPad(); renderMap(); });
 $('btn-open').addEventListener('click', () => { S.openAll = !S.openAll; renderMap(); });
+$('btn-view').addEventListener('click', () => { viewPref.view = viewPref.view === '3d' ? '2d' : '3d'; saveViewPref(); useView(viewPref.view); renderMap(); });
+$('btn-quality').addEventListener('click', () => { if (VIEW && VIEW.kind === '3d') { viewPref.q = VIEW.cycleQuality(); saveViewPref(); renderMap(); } });
 $('btn-wipe').addEventListener('click', () => { askWipe(true); $('btn-wipe-no').focus(); });
 $('btn-wipe-no').addEventListener('click', () => { askWipe(false); $('btn-wipe').focus(); });
 $('btn-wipe-yes').addEventListener('click', () => {
@@ -3790,6 +3866,7 @@ window.addEventListener('keydown', (e) => {
     case 'x': setSpin(0); break;
     case 'c': setSpin(-1); break;
     case 'm': if (S.mode !== 'rolling') openMap(); break;
+    case 'v': toggleCam(); break;
     case 'q': case 'e': stepPick(e.key === 'e' ? 1 : -1); break;
     default: return;
   }
@@ -3896,7 +3973,7 @@ if (TEST) window.__spike = {
   lit() { return Array.from(lit).sort((a, b) => a - b); },
   speed(k) { S.speed = k; },
   ballXY(id) { return VIEW.project(id, S.balls); },
-  view: () => VIEW, useView, snap,
+  view: () => VIEW, useView, viewPref, toggleCam, snap,
   openMap, openIntro, beginStage,
   openAll(v) { S.openAll = !!v; renderMap(); return S.openAll; },
 };
