@@ -1822,7 +1822,739 @@ if (typeof module !== 'undefined' && module.exports) module.exports = runFlowTes
 
 </script>
 <script>
-/*@@APP@@*/
+/* 텐션포켓볼 스파이크 2 — 앱 1/3: 저장, 오디오, 상태 */
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const P = PHYS;
+const COLORS = { 1: '#f6c700', 2: '#0b4ea2', 3: '#d42b1e', 4: '#5b2a86', 5: '#f07d00', 6: '#0d6e3f', 7: '#7c211a', 8: '#191919' };
+const DARK_NUM = { 1: true, 5: true };
+const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+
+/* ---------- 저장: localStorage, 막히면 메모리로 이어 간다 ---------- */
+let storage = null;
+try { storage = window.localStorage; } catch (e) { storage = null; }
+const IO = STORE.open(storage);
+let SAVE = IO.load().save;
+const persist = () => { try { IO.store(SAVE); } catch (e) { /* 메모리로 이어 간다 */ } };
+
+/* ---------- 오디오: 합성음만, 오디오 클록에 예약, 묶음으로 취소 ---------- */
+const A = { ctx: null, master: null, wave: null, noise: null, group: new Set(), on: SAVE.settings.sound };
+function buildAudio() {
+  const c = A.ctx;
+  const comp = c.createDynamicsCompressor();
+  A.master = c.createGain();
+  A.master.gain.value = 0.85;
+  A.master.connect(comp);
+  comp.connect(c.destination);
+  A.wave = c.createPeriodicWave(new Float32Array([0, 1, 0.5, 0.3, 0.15, 0.08]), new Float32Array(6));
+  const len = Math.floor(c.sampleRate * 0.2);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  A.noise = buf;
+}
+const audioRunning = () => !!A.ctx && A.on && A.ctx.state === 'running';
+function syncSound() {
+  const on = audioRunning();
+  const b = $('btn-sound');
+  b.textContent = on ? '소리 끄기' : '소리 켜기';
+  b.setAttribute('aria-pressed', String(on));
+}
+function unlock() {
+  if (!A.on) return;
+  try {
+    if (!A.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { A.ctx = new AC(); buildAudio(); A.ctx.onstatechange = syncSound; }
+    }
+    if (A.ctx && A.ctx.state !== 'running') {
+      const p = A.ctx.resume();
+      if (p && p.then) p.then(syncSound, syncSound);
+    }
+  } catch (e) { /* 소리 없이 계속한다 */ }
+  syncSound();
+}
+// 세 가지 손짓으로 잠금을 푼다. 소리 단추 자체는 click 처리기가 맡는다(두 번 뒤집히지 않도록).
+['click', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, (e) => { if (!(e.target && e.target.id === 'btn-sound')) unlock(); }, { capture: true, passive: true }));
+function tone(midi, when, dur, vel) {
+  const c = A.ctx, o = c.createOscillator(), gn = c.createGain();
+  o.setPeriodicWave(A.wave);
+  o.frequency.setValueAtTime(TP.freq(midi), when);
+  gn.gain.setValueAtTime(0.0001, when);
+  gn.gain.exponentialRampToValueAtTime(vel, when + 0.012);
+  gn.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(gn); gn.connect(A.master);
+  o.start(when); o.stop(when + dur + 0.05);
+  A.group.add(o);
+  o.onended = () => A.group.delete(o);
+}
+function clack(when, vel, f) {
+  const c = A.ctx, s = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
+  s.buffer = A.noise; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.2;
+  gn.gain.setValueAtTime(0.0001, when);
+  gn.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.25 * vel), when + 0.004);
+  gn.gain.exponentialRampToValueAtTime(0.0001, when + 0.09);
+  s.connect(bp); bp.connect(gn); gn.connect(A.master);
+  s.start(when); s.stop(when + 0.12);
+  A.group.add(s);
+  s.onended = () => A.group.delete(s);
+}
+function cancelGroup() {
+  for (const n of Array.from(A.group)) { try { n.stop(); } catch (e) { /* 이미 끝남 */ } }
+  A.group.clear();
+}
+// 음높이가 있는 소리는 판 위 공의 음과 그 화음뿐이다.
+function playMusic(list, t0) {
+  for (const x of list) {
+    const when = t0 + x.t;
+    if (x.kind === 'note') tone(x.midi, when, x.dur, 0.22);
+    else if (x.kind === 'chord') x.midi.forEach((m) => tone(m, when, x.dur, 0.08));
+    else if (x.kind === 'reveal') x.midi.forEach((m, i) => tone(m, when + i * 0.03, x.dur, 0.09));
+    else if (x.kind === 'clash') { tone(x.midi[0], when, 0.32, 0.16); tone(x.midi[1], when, 0.32, 0.12); }
+  }
+}
+function scheduleShot(sh) {
+  if (sh.mode !== 'audio' || !audioRunning()) return;
+  for (const e of sh.res.events) {
+    if (e.type === 'hit') clack(sh.t0 + e.t, Math.min(1, e.v / 14), 2400);
+    else if (e.type === 'cush') clack(sh.t0 + e.t, Math.min(1, e.v / 20) * 0.6, 700);
+    else if (e.type === 'pot') clack(sh.t0 + e.t, 0.5, 420);
+  }
+  playMusic(sh.out.ev.music, sh.t0);
+}
+const clockNow = (mode) => (mode === 'audio' ? A.ctx.currentTime : performance.now() / 1000);
+// 굴림 시각: 소리 장치가 멈추면(전화, 앱 전환) 벽시계로 이어 간다. 남은 예약 소리는 버린다.
+function shotTime(sh) {
+  if (sh.mode === 'audio' && !audioRunning()) {
+    cancelGroup();
+    sh.t0 = performance.now() / 1000 - sh.lastT;
+    sh.mode = 'perf';
+  }
+  sh.lastT = sh.mode === 'audio' ? clockNow('audio') - sh.t0 : (clockNow('perf') - sh.t0) * S.speed;
+  return sh.lastT;
+}
+
+/* ---------- 상태: 바꾸는 곳은 setState 하나뿐이다 ---------- */
+const FLOWMAP = {
+  boot: ['map'], map: ['intro', 'map'], intro: ['play', 'map'],
+  play: ['play', 'rolling', 'map'], rolling: ['play', 'end'], end: ['play', 'map'],
+};
+const S = {
+  mode: 'boot', stage: 1, plan: null, mid: null, model: null, fst: null, repeat: false,
+  balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: true,
+  shot: null, msg: '', cand: null, pick: null, speed: 1, last: null, lastEnd: null, lastConfirm: null, stageMsg: '',
+};
+function setState(next) {
+  if (!(FLOWMAP[S.mode] || []).includes(next)) throw new Error('전이 불가: ' + S.mode + ' → ' + next);
+  S.mode = next;
+  document.body.setAttribute('data-mode', next);
+  renderUi();
+}
+const cueBall = () => S.balls.find((b) => b.id === 0);
+const setMsg = (t) => { S.msg = t; $('msg').textContent = t; };
+const callLabel = (c) => (c.balls.length > 1 ? c.balls.join('번→') + '번' : c.balls[0] + '번' + (c.spin ? ' ' + TP.spinWord(c.spin) : ''));
+
+/* 텐션포켓볼 스파이크 2 — 앱 2/3: 단, 임무, 부르기, 치기, 넣어 주기 */
+const stageOf = (n) => SEEDS.STAGES[n - 1];
+const unlockedStage = (n) => S.openAll || FLOW.unlocked(n, SAVE.records);
+function openMap() {
+  cancelGroup();
+  S.shot = null;
+  renderMap();
+  setState('map');
+}
+function openIntro(n) {
+  if (!unlockedStage(n)) return;
+  S.stage = n;
+  const st = stageOf(n);
+  $('intro-title').textContent = n + '단 · ' + st.name;
+  const box = $('intro-lines');
+  box.textContent = '';
+  st.intro.forEach((line) => { const p = document.createElement('p'); p.textContent = line; box.appendChild(p); });
+  setState('intro');
+}
+function beginStage() {
+  const q = FLOW.stageQueue(S.stage, SAVE.records);
+  S.plan = { stage: S.stage, body: q.body, again: null, last: q.last, pos: 0, apos: 0, lastDone: false, seen: [] };
+  nextMission();
+}
+function nextId() {
+  const p = S.plan;
+  if (!p) return null;
+  if (p.pos < p.body.length) return p.body[p.pos++];
+  if (p.again === null) p.again = FLOW.stageQueue(p.stage, SAVE.records).again;
+  if (p.apos < p.again.length) return p.again[p.apos++];
+  if (!p.lastDone) { p.lastDone = true; return p.last; }
+  return null;
+}
+function nextMission() {
+  const id = nextId();
+  if (!id) { stageEnd(); return; }
+  startMission(id);
+}
+function firstHint(m) {
+  if (m.ask === 'combo') return '왼쪽 줄과 오른쪽 줄 가운데 하나를 겨눠요. 부르기를 누르고 세기 막대로 쳐요.';
+  return '화면을 끌어 공을 겨누고 부르기를 눌러요. 받아들여지면 세기 막대를 당겼다 놓아요.';
+}
+function startMission(id) {
+  cancelGroup();
+  const seed = SEEDS.byId(id);
+  S.mid = id;
+  S.model = FLOW.buildModel(seed);
+  S.fst = FLOW.start(S.model);
+  S.repeat = !!SAVE.records[id];
+  S.plan.seen.push(id);
+  S.balls = seed.ask === 'combo' ? P.comboLayout(S.model.lines) : P.makeLayout(seed.lay);
+  S.aim = 0; S.power = 0.5; S.spin = 0; S.shot = null; S.lastConfirm = null; S.pick = null;
+  setMsg(firstHint(S.model));
+  updateCand();
+  setState('play');
+}
+function stageEnd() {
+  const n = S.plan.stage;
+  S.plan = null;
+  S.stageMsg = n + '단을 마쳤어요. ' + (FLOW.stamp(n, SAVE.records) ? '도장을 받았어요.' : '도장은 ●가 ' + FLOW.stampNeed(n) + '개 이상일 때예요.');
+  openMap();
+}
+
+/* ---------- 부르기: 조준한 공(콤비네이션이면 줄)과 스핀을 부르고 확정한다 ---------- */
+function presentOrder() {
+  const c = cueBall();
+  const list = S.balls.filter((b) => b.id !== 0);
+  if (c) list.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y) || a.id - b.id);
+  return list.map((b) => b.id);
+}
+function updateCand() {
+  const c = cueBall();
+  if (!c || !S.model) { S.cand = null; return; }
+  const combo = S.model.ask === 'combo';
+  let ids = [];
+  if (S.pick !== null && !S.balls.some((b) => b.id === S.pick)) S.pick = null;
+  if (combo) ids = P.projectChain(S.balls, c, S.aim, 4);
+  else if (S.pick !== null) ids = [S.pick];   // 누른 공: 다른 공에 가려도 부를 수 있다
+  else { const r = P.ray(S.balls, c, S.aim); if (r.hit) ids = [r.hit.id]; }
+  S.cand = ids.length ? { balls: ids, spin: combo ? 0 : S.spin } : null;
+}
+function mainState() {
+  if (S.mode !== 'play' || !S.fst) return { kind: 'none', label: '공을 겨눠요', go: false };
+  const f = S.fst;
+  if (f.fix) return { kind: 'fix', label: callLabel(f.fix) + ' 부르기', go: true };
+  // 두 번 놓치면 겨눈 곳과 상관없이 넣어 주기를 낸다(손 단계는 진행을 막지 않는다).
+  if (f.call && f.misses >= 2) return { kind: 'help', label: '넣어 주기', go: true };
+  if (f.call && (!S.cand || FLOW.sameCall(S.cand, f.call))) return { kind: 'called', label: '부른 공 ' + callLabel(f.call), go: false };
+  if (!S.cand) return { kind: 'none', label: '공을 겨눠요', go: false };
+  return { kind: 'call', label: callLabel(S.cand) + ' 부르기', go: true };
+}
+function aimAtCall(call) {
+  const c = cueBall();
+  const b = S.balls.find((x) => x.id === call.balls[0]);
+  if (!c || !b) return;
+  // 부른 공(콤비네이션이면 첫 공)의 가운데를 겨눈다. 줄 배치에서는 줄의 방향과 같다.
+  S.aim = Math.atan2(b.x - c.x, -(b.y - c.y));
+  S.pick = S.model.ask === 'combo' ? null : call.balls[0];
+  S.spin = call.spin || 0;
+}
+function clashSound(call) {
+  if (!audioRunning() || S.model.ask === 'combo') return;
+  const b = TP.ball(S.model.table, call.balls[0], call.spin || 0);
+  if (b.avoid && b.clash) playMusic([{ kind: 'clash', t: 0, midi: [b.midi, b.clash.midi] }], A.ctx.currentTime + 0.03);
+}
+function pressMain() {
+  if (S.mode !== 'play') return null;
+  const ms = mainState();
+  if (ms.kind === 'help') { requestHelp(); return ms; }
+  if (ms.kind !== 'fix' && ms.kind !== 'call') return ms;
+  const call = ms.kind === 'fix' ? S.fst.fix : S.cand;
+  const r = FLOW.confirm(S.model, S.fst, call, presentOrder());
+  S.fst = r.st;
+  S.lastConfirm = { type: r.ev.type, code: r.ev.code || null, call, text: r.ev.text };
+  setMsg(r.ev.text);
+  if (r.ev.type === 'wrong1' || r.ev.type === 'wrong2') {
+    if (r.ev.code === 'avoid') clashSound(call);
+    if (r.ev.type === 'wrong2' && r.st.fix) aimAtCall(r.st.fix);
+  }
+  updateCand();
+  renderUi();
+  return ms;
+}
+function setSpin(v) {
+  if (S.mode !== 'play') return;
+  if (S.spin === v) return;
+  S.spin = v;
+  if (S.fst && S.fst.call && S.model.ask !== 'combo') {
+    S.fst = FLOW.release(S.fst);
+    setMsg('스핀을 바꿔서 부름을 풀었어요. 다시 불러요.');
+  }
+  updateCand();
+  renderUi();
+}
+
+/* ---------- 치기와 넣어 주기 ---------- */
+function launch(res, help, shot) {
+  const call = S.fst.call;
+  const out = FLOW.outcome(S.model, S.fst, call, res.events, help);
+  const mode = audioRunning() && S.speed === 1 ? 'audio' : 'perf';
+  const t0 = clockNow(mode) + 0.08;
+  S.shot = { res, out, mode, t0, lastT: 0, help, pre: S.balls.map((b) => ({ id: b.id, x: b.x, y: b.y })) };
+  S.last = {
+    help, shot, made: out.ev.made, text: out.ev.text, respot: out.ev.respot, scratch: out.ev.scratch, mode, t0,
+    duration: res.duration, music: out.ev.music.map((x) => ({ kind: x.kind, t: x.t, midi: x.midi, name: x.name || null })),
+  };
+  setState('rolling');
+  scheduleShot(S.shot);
+  return S.last;
+}
+function fire(angle, power, spin) {
+  if (S.mode !== 'play' || !S.fst || !S.fst.call || !cueBall()) return null;
+  const shot = { angle: angle == null ? S.aim : angle, power: power == null ? S.power : power, spin: spin == null ? S.spin : spin };
+  cancelGroup();
+  return launch(P.simulate(S.balls, shot), false, shot);
+}
+function requestFire() {
+  if (S.mode !== 'play' || !S.fst || !S.fst.call) return;
+  if (A.ctx && A.ctx.state === 'suspended' && A.on) {
+    let done = false;
+    const go = () => { if (!done) { done = true; fire(); } };
+    try { const p = A.ctx.resume(); if (p && p.then) p.then(go, go); else go(); } catch (e) { go(); }
+    setTimeout(go, 150);
+  } else fire();
+}
+function requestHelp() {
+  if (S.mode !== 'play' || !S.fst || !S.fst.call || S.fst.misses < 2) return null;
+  cancelGroup();
+  return launch(P.helpPlan(S.balls, S.fst.call), true, null);
+}
+function finishShot() {
+  const sh = S.shot;
+  const out = sh.out;
+  S.fst = out.st;
+  const balls = sh.res.final.filter((b) => b.in).map((b) => ({ id: b.id, x: b.x, y: b.y }));
+  for (const id of out.ev.respot) {
+    const pre = sh.pre.find((b) => b.id === id);
+    const at = P.respot(balls, id, [pre.x, pre.y]);
+    balls.push({ id, x: at[0], y: at[1] });
+  }
+  const cue = balls.find((b) => b.id === 0);
+  if (cue && balls.some((b) => b.id !== 0 && Math.hypot(b.x - cue.x, b.y - cue.y) < 1)) { const at = P.respot(balls, 0, [cue.x, cue.y]); cue.x = at[0]; cue.y = at[1]; }
+  if (!cue) { const at = P.respawnCue(balls); balls.push({ id: 0, x: at[0], y: at[1] }); }
+  S.balls = balls;
+  S.shot = null;
+  S.power = 0.5;
+  setMsg(out.ev.text);
+  if (S.fst.done) { finishMission(); return; }
+  if (S.fst.call) aimAtCall(S.fst.call); else S.pick = null;
+  updateCand();
+  setState('play');
+}
+function advance() {
+  const sh = S.shot;
+  if (!sh) return;
+  const t = shotTime(sh);
+  if (t >= sh.res.duration + 0.25) finishShot();
+}
+function finishMission() {
+  const res = FLOW.result(S.model, S.fst);
+  if (!S.repeat) { SAVE = STORE.putRecord(SAVE, S.mid, res); persist(); }
+  S.lastEnd = { id: S.mid, res, repeat: S.repeat };
+  renderEnd(res);
+  setState('end');
+}
+
+/* 텐션포켓볼 스파이크 2 — 앱 3/3: 판 그림, 화면 글자, 입력, 자가검사, 시작 */
+const tbl = $('tbl');
+const mk = (tag, attrs, parent) => {
+  const el = document.createElementNS(NS, tag);
+  for (const k of Object.keys(attrs || {})) el.setAttribute(k, String(attrs[k]));
+  if (parent) parent.appendChild(el);
+  return el;
+};
+tbl.setAttribute('viewBox', [-P.PAD - 0.2, -P.PAD - 0.2, P.W + 2 * P.PAD + 0.4, P.H + 2 * P.PAD + 0.4].join(' '));
+const defs = mk('defs', null, tbl);
+const feltG = mk('radialGradient', { id: 'felt', cx: 0.5, cy: 0.5, r: 0.75 }, defs);
+mk('stop', { offset: 0, 'stop-color': '#12805a' }, feltG);
+mk('stop', { offset: 1, 'stop-color': '#0b5a3f' }, feltG);
+const shineG = mk('radialGradient', { id: 'shine', cx: 0.38, cy: 0.34, r: 0.7 }, defs);
+mk('stop', { offset: 0, 'stop-color': '#ffffff', 'stop-opacity': 0.42 }, shineG);
+mk('stop', { offset: 0.45, 'stop-color': '#ffffff', 'stop-opacity': 0 }, shineG);
+mk('stop', { offset: 1, 'stop-color': '#000000', 'stop-opacity': 0.3 }, shineG);
+mk('rect', { x: -P.PAD, y: -P.PAD, width: P.W + 2 * P.PAD, height: P.H + 2 * P.PAD, rx: 0.55, fill: '#5a3820', stroke: '#3b2412', 'stroke-width': 0.08 }, tbl);
+mk('rect', { x: 0, y: 0, width: P.W, height: P.H, fill: 'url(#felt)' }, tbl);
+P.POCKETS.forEach(([px, py]) => mk('circle', { cx: px, cy: py, r: 0.74, fill: '#04060a' }, tbl));
+
+const aimG = mk('g', null, tbl);
+const stick = mk('line', { stroke: '#d9b27a', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
+const tip = mk('line', { stroke: '#2a6fb0', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, aimG);
+const aimLine = mk('line', { stroke: 'rgba(255,255,255,0.75)', 'stroke-width': 0.07, 'stroke-dasharray': '0.3 0.25' }, aimG);
+const ghost = mk('circle', { r: 0.5, fill: 'none', stroke: 'rgba(255,255,255,0.8)', 'stroke-width': 0.06 }, aimG);
+const objLine = mk('line', { stroke: 'rgba(224,176,74,0.95)', 'stroke-width': 0.08 }, aimG);
+const ringG = mk('g', null, tbl);
+const rings = [0, 1, 2, 3].map(() => mk('circle', { r: 0.78, fill: 'none', stroke: '#f2d58a', 'stroke-width': 0.12, 'stroke-dasharray': '0.32 0.18' }, ringG));
+const pickRing = mk('circle', { r: 0.72, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.07 }, ringG);
+const ballLayer = mk('g', null, tbl);
+const nodes = {};
+for (let id = 0; id <= 15; id++) {
+  const g = mk('g', { class: 'ball' }, ballLayer);
+  g.style.display = 'none';
+  if (id === 0) mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
+  else if (id <= 8) mk('circle', { r: 0.5, fill: COLORS[TP.colorKey(id)] }, g);
+  else {
+    const cp = mk('clipPath', { id: 'band' + id }, defs);
+    mk('circle', { r: 0.5 }, cp);
+    mk('circle', { r: 0.5, fill: '#f4f4ee' }, g);
+    mk('rect', { x: -0.5, y: -0.34, width: 1, height: 0.68, fill: COLORS[TP.colorKey(id)], 'clip-path': 'url(#band' + id + ')' }, g);
+  }
+  mk('circle', { r: 0.5, fill: 'url(#shine)' }, g);
+  mk('circle', { r: 0.5, fill: 'none', stroke: '#f4f4ee', 'stroke-opacity': 0.8, 'stroke-width': 0.05 }, g);
+  if (id > 0) {
+    const tx = mk('text', { x: 0, y: 0.03, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 0.64, 'font-weight': 700, fill: DARK_NUM[TP.colorKey(id)] ? '#1a1204' : '#ffffff', 'font-family': FONT }, g);
+    tx.textContent = String(id);
+  }
+  nodes[id] = g;
+}
+const spinDot = mk('circle', { r: 0.11, fill: '#e0b04a' }, tbl);
+spinDot.style.display = 'none';
+
+function placeBall(id, x, y, sc) {
+  const n = nodes[id];
+  if (sc <= 0.001) { n.style.display = 'none'; return; }
+  n.style.display = '';
+  n.setAttribute('transform', 'translate(' + x.toFixed(3) + ' ' + y.toFixed(3) + ') scale(' + sc.toFixed(3) + ')');
+}
+function setLine(el, x1, y1, x2, y2) {
+  el.setAttribute('x1', x1.toFixed(3)); el.setAttribute('y1', y1.toFixed(3));
+  el.setAttribute('x2', x2.toFixed(3)); el.setAttribute('y2', y2.toFixed(3));
+}
+function ballsAt(t) {
+  const r = S.shot.res, out = [];
+  const f = Math.min(r.nF - 1, Math.max(0, t * 60));
+  const f0 = Math.floor(f), f1 = Math.min(r.nF - 1, f0 + 1), a = f - f0;
+  for (let i = 0; i < r.N; i++) {
+    const id = r.ids[i];
+    const pt = r.potT[id];
+    let x, y, sc = 1;
+    if (pt !== undefined && t >= pt) {
+      if (t >= pt + P.POT_T) continue;
+      sc = 1 - (t - pt) / P.POT_T;
+      x = r.potPos[id][0]; y = r.potPos[id][1];
+    } else {
+      const o0 = (f0 * r.N + i) * 2, o1 = (f1 * r.N + i) * 2;
+      x = r.frames[o0] + (r.frames[o1] - r.frames[o0]) * a;
+      y = r.frames[o0 + 1] + (r.frames[o1 + 1] - r.frames[o0 + 1]) * a;
+    }
+    out.push({ id, x, y, sc });
+  }
+  return out;
+}
+function paint() {
+  const rolling = S.mode === 'rolling' && !!S.shot;
+  const list = rolling ? ballsAt(shotTime(S.shot)) : S.balls.map((b) => ({ id: b.id, x: b.x, y: b.y, sc: 1 }));
+  const seen = {};
+  for (const b of list) { placeBall(b.id, b.x, b.y, b.sc); seen[b.id] = true; }
+  for (let id = 0; id <= 15; id++) if (!seen[id]) nodes[id].style.display = 'none';
+  const called = !rolling && S.fst ? (S.fst.fix || S.fst.call) : null;
+  rings.forEach((rg, i) => {
+    const id = called && called.balls[i];
+    const b = id && S.balls.find((x) => x.id === id);
+    rg.style.display = b ? '' : 'none';
+    if (b) { rg.setAttribute('cx', b.x.toFixed(3)); rg.setAttribute('cy', b.y.toFixed(3)); rg.setAttribute('stroke', S.fst.fix ? '#ffffff' : '#f2d58a'); }
+  });
+  const pk = S.mode === 'play' && !called && S.cand && S.cand.balls.length === 1 ? S.balls.find((x) => x.id === S.cand.balls[0]) : null;
+  pickRing.style.display = pk ? '' : 'none';
+  if (pk) { pickRing.setAttribute('cx', pk.x.toFixed(3)); pickRing.setAttribute('cy', pk.y.toFixed(3)); }
+  const c = cueBall();
+  const aiming = S.mode === 'play' && !!c;
+  aimG.style.display = aiming ? '' : 'none';
+  spinDot.style.display = aiming && S.spin !== 0 ? '' : 'none';
+  if (!aiming) return;
+  const rr = P.ray(S.balls, c, S.aim);
+  const pull = 0.9 + S.power * 2.2, ux = -rr.dx, uy = -rr.dy;
+  setLine(stick, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 9), c.y + uy * (pull + 9));
+  setLine(tip, c.x + ux * pull, c.y + uy * pull, c.x + ux * (pull + 0.35), c.y + uy * (pull + 0.35));
+  if (S.assist) {
+    setLine(aimLine, c.x, c.y, rr.gx, rr.gy);
+    ghost.style.display = rr.hit ? '' : 'none';
+    objLine.style.display = rr.hit ? '' : 'none';
+    if (rr.hit) {
+      ghost.setAttribute('cx', rr.gx.toFixed(3)); ghost.setAttribute('cy', rr.gy.toFixed(3));
+      setLine(objLine, rr.hit.x, rr.hit.y, rr.hit.x + rr.ox * 3, rr.hit.y + rr.oy * 3);
+    }
+  } else {
+    setLine(aimLine, c.x, c.y, c.x + rr.dx * 2.2, c.y + rr.dy * 2.2);
+    ghost.style.display = 'none';
+    objLine.style.display = 'none';
+  }
+  spinDot.setAttribute('cx', c.x.toFixed(3));
+  spinDot.setAttribute('cy', (c.y - S.spin * 0.22).toFixed(3));
+}
+let lastCand = '';
+function loop() {
+  if (S.mode === 'rolling') advance();
+  if (S.mode === 'play') {
+    updateCand();
+    const k = S.cand ? callLabel(S.cand) : '';
+    if (k !== lastCand) { lastCand = k; renderMain(); }
+  }
+  paint();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 화면 글자 ---------- */
+const ladder = $('ladder');
+for (let n = 1; n <= 15; n++) {
+  const d = document.createElement('div');
+  d.className = 'cell';
+  d.setAttribute('data-n', String(n));
+  d.textContent = String(n);
+  ladder.appendChild(d);
+}
+const marksOf = (n) => FLOW.stageIds(n).map((id) => (SAVE.records[id] ? SAVE.records[id].mark : '○')).join('');
+function renderMain() {
+  const ms = mainState();
+  const b = $('btn-main');
+  b.textContent = ms.label;
+  b.disabled = !ms.go;
+  b.classList.toggle('is-go', ms.go);
+  b.setAttribute('data-kind', ms.kind);
+  const pw = $('power');
+  pw.setAttribute('aria-disabled', String(!(S.mode === 'play' && S.fst && S.fst.call)));
+}
+function renderUi() {
+  const m = S.model;
+  if (m) {
+    const ids = FLOW.stageIds(m.stage);
+    const pos = ids.indexOf(m.id) + 1;
+    $('cmeta').textContent = m.stage + '단' + (m.stage === 7 ? ' · ' + FLOW.keyWord(m) : '') + ' · ' + pos + '/' + ids.length + (S.repeat ? ' 다시' : '') + ' · ' + marksOf(m.stage);
+    $('cq').textContent = FLOW.card(m);
+  } else { $('cmeta').textContent = '텐션 포켓볼'; $('cq').textContent = '단을 골라요'; }
+  const made = S.fst ? S.fst.made : [];
+  const call = S.fst ? (S.fst.fix || S.fst.call) : null;
+  ladder.querySelectorAll('.cell').forEach((c) => {
+    const n = +c.getAttribute('data-n');
+    let cls = 'cell';
+    if (m && !m.balls.includes(n)) cls += ' is-off';
+    if (made.includes(n)) {
+      const b = TP.ball(m.table, n, 0);
+      cls += b.slot === 'tension' ? ' is-tens' : ' is-tone';
+    }
+    if (call && call.balls.includes(n)) cls += ' is-call';
+    c.className = cls;
+  });
+  [['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).setAttribute('aria-pressed', String(S.spin === v)));
+  const pct = Math.round(S.power * 100);
+  $('pfill').style.height = pct + '%';
+  $('plabel').textContent = String(pct);
+  $('power').setAttribute('aria-valuenow', String(pct));
+  ['map', 'intro', 'end'].forEach((k) => { $('sheet-' + k).hidden = S.mode !== k; });
+  renderMain();
+  syncSound();
+}
+function renderMap() {
+  const box = $('stages');
+  box.textContent = '';
+  SEEDS.STAGES.forEach((st) => {
+    const b = document.createElement('button');
+    const open = unlockedStage(st.n);
+    b.className = 'btn stagebtn' + (open ? '' : ' is-lock');
+    b.type = 'button';
+    b.setAttribute('data-stage', String(st.n));
+    const nm = document.createElement('span'); nm.className = 'sn'; nm.textContent = st.n + '단 ' + st.name;
+    const mk2 = document.createElement('span'); mk2.className = 'marks';
+    mk2.textContent = open ? marksOf(st.n) + (FLOW.stamp(st.n, SAVE.records) ? ' 도장' : '') : '앞 단을 마치면 열려요';
+    b.appendChild(nm); b.appendChild(mk2);
+    b.addEventListener('click', () => openIntro(st.n));
+    box.appendChild(b);
+  });
+  if (S.stageMsg) { const p = document.createElement('p'); p.textContent = S.stageMsg; box.appendChild(p); }
+  $('btn-assist').setAttribute('aria-pressed', String(S.assist));
+  $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
+  $('btn-open').setAttribute('aria-pressed', String(S.openAll));
+  $('btn-open').textContent = S.openAll ? '모든 단 열림' : '차례대로 열기';
+}
+function renderEnd(res) {
+  $('end-mark').textContent = res.mark;
+  $('end-title').textContent = (S.repeat ? '다시 한 임무 · 기록은 처음 것이 남아요' : '임무 끝 · ' + FLOW.card(S.model));
+  $('end-theory').textContent = res.mark === '●' ? '이론: 한 번에 맞혔어요' : '이론: 까닭을 ' + res.wrongs + '번 듣고 맞혔어요';
+  $('end-hand').textContent = '손: 샷 ' + res.shots + '번' + (res.helps ? ' · 넣어 주기 ' + res.helps + '번' : '');
+}
+
+/* ---------- 입력: 화면 끌기(조준), 세기 막대, 단추, 키보드 ---------- */
+const toTable = (e) => {
+  const m = tbl.getScreenCTM();
+  if (!m) return null;
+  const p = tbl.createSVGPoint();
+  p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(m.inverse());
+  return [q.x, q.y];
+};
+function aimTo(q) {
+  const c = cueBall();
+  if (c && Math.hypot(q[0] - c.x, q[1] - c.y) >= 0.9) S.aim = Math.atan2(q[0] - c.x, -(q[1] - c.y));
+}
+// 공을 누르면 그 공을 고른다(가려 있어도 부를 수 있다). 끌면 겨누기만 한다.
+const nearestBall = (q) => {
+  let best = null, d = 0.85;
+  for (const b of S.balls) { if (b.id === 0) continue; const e = Math.hypot(b.x - q[0], b.y - q[1]); if (e < d) { d = e; best = b; } }
+  return best;
+};
+let dragAim = null;
+tbl.addEventListener('pointerdown', (e) => {
+  if (S.mode !== 'play' || !cueBall()) return;
+  const q = toTable(e);
+  if (!q) return;
+  dragAim = { x0: e.clientX, y0: e.clientY };
+  try { tbl.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
+  const b = S.model && S.model.ask !== 'combo' ? nearestBall(q) : null;
+  S.pick = b ? b.id : null;
+  aimTo(b ? [b.x, b.y] : q);
+});
+tbl.addEventListener('pointermove', (e) => {
+  if (!dragAim || S.mode !== 'play') return;
+  if (Math.hypot(e.clientX - dragAim.x0, e.clientY - dragAim.y0) < 8) return;
+  S.pick = null;
+  const q = toTable(e);
+  if (q) aimTo(q);
+});
+const endAim = () => { dragAim = null; };
+tbl.addEventListener('pointerup', endAim);
+tbl.addEventListener('pointercancel', endAim);
+tbl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function setPower(p) { S.power = Math.max(0, Math.min(1, p)); renderUi(); }
+// 키보드로 공 고르기: 수구에서 본 각도 차례로 다음(e)·앞(q) 공을 고르고 그 공을 겨눈다.
+function stepPick(dir) {
+  const c = cueBall();
+  if (S.mode !== 'play' || !c) return;
+  const list = S.balls.filter((b) => b.id !== 0).map((b) => ({ id: b.id, a: Math.atan2(b.x - c.x, -(b.y - c.y)) })).sort((x, y) => x.a - y.a || x.id - y.id);
+  if (!list.length) return;
+  let i = list.findIndex((x) => x.id === S.pick);
+  if (i < 0 && dir > 0) { i = list.findIndex((x) => x.a > S.aim + 1e-9); if (i < 0) i = 0; }
+  else if (i < 0) { i = list.findIndex((x) => x.a >= S.aim - 1e-9); i = (i < 0 ? list.length : i) - 1; if (i < 0) i = list.length - 1; }
+  else i = (i + dir + list.length) % list.length;
+  const t = list[i];
+  S.pick = S.model && S.model.ask !== 'combo' ? t.id : null;
+  S.aim = t.a;
+  updateCand();
+  renderMain();
+}
+function nudge(deg) {
+  if (S.mode !== 'play') return;
+  S.aim += deg * Math.PI / 180;
+  if (S.aim > Math.PI) S.aim -= 2 * Math.PI;
+  if (S.aim < -Math.PI) S.aim += 2 * Math.PI;
+}
+const pw = $('power');
+let dragPw = null;
+pw.addEventListener('pointerdown', (e) => {
+  if (S.mode !== 'play' || !S.fst || !S.fst.call) { if (S.mode === 'play') setMsg('먼저 공을 겨누고 부르기를 눌러요.'); return; }
+  dragPw = { y0: e.clientY, h: pw.getBoundingClientRect().height };
+  try { pw.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
+  setPower(0);
+});
+pw.addEventListener('pointermove', (e) => { if (dragPw) setPower((e.clientY - dragPw.y0) / (dragPw.h * 0.8)); });
+const endPw = (cancel) => () => {
+  if (!dragPw) return;
+  dragPw = null;
+  if (!cancel && S.power >= P.MIN_POWER) requestFire();
+  else { setPower(0.5); if (!cancel) setMsg('세기가 약해서 치지 않았어요. 세기 막대를 더 아래로 당겼다 놓아요.'); }
+};
+pw.addEventListener('pointerup', endPw(false));
+pw.addEventListener('pointercancel', endPw(true));
+
+[['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).addEventListener('click', () => setSpin(v)));
+$('btn-fine-l').addEventListener('click', () => nudge(-0.5));
+$('btn-fine-r').addEventListener('click', () => nudge(0.5));
+$('btn-main').addEventListener('click', () => pressMain());
+$('btn-map').addEventListener('click', () => { if (S.mode !== 'rolling') openMap(); });
+$('btn-start').addEventListener('click', () => beginStage());
+$('btn-next').addEventListener('click', () => nextMission());
+$('btn-assist').addEventListener('click', () => { S.assist = !S.assist; SAVE = STORE.setSetting(SAVE, 'assist', S.assist); persist(); renderMap(); });
+$('btn-open').addEventListener('click', () => { S.openAll = !S.openAll; renderMap(); });
+$('btn-wipe').addEventListener('click', () => { SAVE = STORE.setSetting(STORE.empty(), 'assist', S.assist); persist(); S.stageMsg = '기록을 지웠어요.'; renderMap(); });
+$('btn-sound').addEventListener('click', () => {
+  if (A.on && audioRunning()) { A.on = false; cancelGroup(); } else { A.on = true; unlock(); }
+  SAVE = STORE.setSetting(SAVE, 'sound', A.on); persist();
+  syncSound();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.target && e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (S.mode === 'map' && /^[1-7]$/.test(e.key)) { openIntro(+e.key); e.preventDefault(); return; }
+  if (S.mode === 'intro' && e.key === 'Enter') { beginStage(); e.preventDefault(); return; }
+  if (S.mode === 'end' && e.key === 'Enter') { nextMission(); e.preventDefault(); return; }
+  switch (e.key) {
+    case 'ArrowLeft': nudge(e.shiftKey ? -3 : -0.5); break;
+    case 'ArrowRight': nudge(e.shiftKey ? 3 : 0.5); break;
+    case 'ArrowUp': if (S.mode === 'play') setPower(S.power + 0.05); break;
+    case 'ArrowDown': if (S.mode === 'play') setPower(S.power - 0.05); break;
+    case 'Enter': pressMain(); break;
+    case ' ': requestFire(); break;
+    case 'z': setSpin(1); break;
+    case 'x': setSpin(0); break;
+    case 'c': setSpin(-1); break;
+    case 'm': if (S.mode !== 'rolling') openMap(); break;
+    case 'q': case 'e': stepPick(e.key === 'e' ? 1 : -1); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+/* ---------- 페이지 안 자가검사 ---------- */
+const T0 = performance.now();
+const THEORY = runTheoryTests(TP);
+const FLOWT = runFlowTests(TP, SEEDS, FLOW, PHYS, STORE);
+const SELF = { theory: { pass: THEORY.pass, total: THEORY.total }, flow: { pass: FLOWT.pass, total: FLOWT.total }, ms: Math.round(performance.now() - T0) };
+$('selftest').textContent = '이론 검사 ' + THEORY.pass + '/' + THEORY.total + ' · 흐름 검사 ' + FLOWT.pass + '/' + FLOWT.total;
+
+/* ---------- 시작 ---------- */
+renderMap();
+setState('map');
+requestAnimationFrame(loop);
+
+window.__spike = {
+  version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF,
+  info() {
+    const m = tbl.getScreenCTM();
+    return {
+      mode: S.mode, mid: S.mid, stage: S.stage, aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
+      cand: S.cand, call: S.fst ? S.fst.call : null, fix: S.fst ? S.fst.fix : null, misses: S.fst ? S.fst.misses : 0,
+      done: S.fst ? S.fst.done : false, clean: S.fst ? S.fst.clean : null, made: S.fst ? S.fst.made : [],
+      stack: S.fst && S.model ? TP.stackName(S.model.table, S.fst.stack) : '', main: mainState(),
+      balls: S.balls.map((b) => ({ id: b.id, x: b.x, y: b.y })), msg: S.msg, card: $('cq').textContent, meta: $('cmeta').textContent,
+      scale: m ? m.a : 0, audioPending: A.group.size, audioState: A.ctx ? A.ctx.state : 'none', audioOn: A.on,
+      last: S.last, lastEnd: S.lastEnd, lastConfirm: S.lastConfirm, records: SAVE.records, storeMode: IO.mode,
+    };
+  },
+  go(id) {
+    cancelGroup();
+    if (S.mode === 'rolling') finishShot();
+    if (S.mode === 'map') openIntro(+id[1]);
+    S.stage = +id[1];
+    S.plan = { stage: S.stage, body: [], again: [], last: id, pos: 0, apos: 0, lastDone: true, seen: [] };
+    startMission(id);
+    return this.info();
+  },
+  aimAt(id) { const c = cueBall(); const b = S.balls.find((x) => x.id === id); if (c && b) S.aim = Math.atan2(b.x - c.x, -(b.y - c.y)); S.pick = null; updateCand(); renderMain(); return S.cand; },
+  aimSide(side) { S.aim = P.lineAngle(side); updateCand(); renderMain(); return S.cand; },
+  setAim(a) { S.aim = a; updateCand(); renderMain(); return S.cand; },
+  confirmCall(balls, spin) { S.cand = { balls, spin: spin || 0 }; const k = mainState().kind; if (k !== 'call' && k !== 'fix') { S.fst = FLOW.release(S.fst); } const ms = mainState(); if (ms.kind === 'fix' && !FLOW.sameCall(S.fst.fix, S.cand)) { const r = FLOW.confirm(S.model, S.fst, S.cand, presentOrder()); S.fst = r.st; S.lastConfirm = { type: r.ev.type, code: r.ev.code || null, call: S.cand, text: r.ev.text }; setMsg(r.ev.text); renderUi(); return this.info(); } pressMain(); return this.info(); },
+  answers() { return S.model && S.fst ? FLOW.answers(S.model, S.fst, presentOrder()) : []; },
+  wrongs(k) {
+    if (!S.model || !S.fst) return [];
+    const out = [];
+    const pool = S.model.ask === 'combo' ? S.model.lines.map((l) => ({ balls: l.slice(), spin: 0 })).concat([{ balls: [8], spin: 0 }])
+      : presentOrder().reduce((acc, n) => acc.concat([0, -1, 1].map((sp) => ({ balls: [n], spin: sp }))), []);
+    for (const c of pool) if (out.length < k && !FLOW.gradeCall(S.model, S.fst, c).ok) out.push(c);
+    return out;
+  },
+  setSpin, pressMain, fire, help: requestHelp, next: nextMission,
+  skip() { if (S.mode === 'rolling') finishShot(); return S.mode; },
+  speed(k) { S.speed = k; },
+  ballXY(id) { const b = S.balls.find((x) => x.id === id); const m = tbl.getScreenCTM(); if (!b || !m) return null; const p = tbl.createSVGPoint(); p.x = b.x; p.y = b.y; const q = p.matrixTransform(m); return [q.x, q.y]; },
+  openMap, openIntro, beginStage,
+};
+})();
+
 </script>
 </body>
 </html>
