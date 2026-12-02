@@ -515,7 +515,353 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SEEDS;
 
 </script>
 <script>
-/*@@FLOW@@*/
+/* 텐션포켓볼 흐름 (FLOW) — 문제 모델, 부르기 채점, 샷 결과, 문구, 단의 차례.
+ * 순수 함수만 둔다. DOM, 오디오, 시간, 난수를 만지지 않는다. 상태는 새 객체로 돌려준다.
+ * 부르기(call) = { balls: [공 번호 …], spin: −1 | 0 | 1 }. combo가 아니면 공은 하나다.
+ */
+const FLOW = ((TP, SEEDS) => {
+  'use strict';
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const sameCall = (a, b) => !!a && !!b && same(a.balls, b.balls) && (a.spin || 0) === (b.spin || 0);
+  const roleOf = (label) => label.replace(/[♭♯]/g, '');
+  const rootName = (t) => TP.nameOf(t.root.letter, t.root.acc);
+  const COUNT = ['', '하나를', '둘을', '셋을'];
+  const at6 = (x) => Math.round(x * 1e6) / 1e6;
+
+  /* ---------- 모형 ---------- */
+  function parseTarget(table, t) {
+    if (!/^([♭♯]?)(3|5|7|9|11|13)$/.test(t)) return null;
+    const plain = /^(3|5|7|9|11|13)$/.test(t);
+    const num = +roleOf(t);
+    const f = num >= 9 ? num - 8 : num - 1;
+    const nat = TP.ball(table, f + 1, 0);
+    const label = plain ? nat.label : t;
+    const info = TP.labelInfo(table, label);
+    if (!info) return null;
+    return { label, role: String(num), slot: info.slot, f, alt: info.alt, name: info.name, natLabel: nat.label, natName: nat.name };
+  }
+  function buildModel(seed) {
+    const key = TP.keyByName(seed.key);
+    const table = key ? TP.makeTable(key, seed.deg) : null;
+    const m = { seed, id: seed.id, stage: seed.stage, ask: seed.ask, key, table, base: [] };
+    if (!table) return m;
+    if (seed.ask === 'one') {
+      m.target = parseTarget(table, seed.t);
+      m.base = m.target && m.target.slot === 'tone' ? TP.TONES.filter((r) => r !== m.target.role) : TP.TONES.slice();
+    } else if (seed.ask === 'set') {
+      m.count = seed.count;
+      m.base = TP.TONES.slice();
+    } else if (seed.ask === 'full') {
+      m.want = seed.want.slice();
+    } else if (seed.ask === 'combo') {
+      m.prog = seed.prog.map(TP.degreeOfBall);
+      m.lines = seed.lines.map((l) => l.slice());
+    }
+    m.balls = seed.ask === 'combo'
+      ? m.lines[0].concat(m.lines[1]).concat(m.lines[0].includes(8) || m.lines[1].includes(8) ? [] : [8])
+      : Array.from({ length: 15 }, (_, i) => i + 1);
+    return m;
+  }
+
+  /* ---------- 채점 ---------- */
+  function gradeCombo(m, call) {
+    const degs = call.balls.map(TP.degreeOfBall);
+    if (call.balls.includes(8)) return { ok: false, code: 'eight', degs };
+    if (degs.length !== m.prog.length) return { ok: false, code: 'len', degs };
+    if (same(degs, m.prog)) return { ok: true, degs };
+    const s1 = degs.slice().sort().join(), s2 = m.prog.slice().sort().join();
+    return { ok: false, code: s1 === s2 ? 'order' : 'deg', degs };
+  }
+  function gradeCall(m, st, call) {
+    if (m.ask === 'combo') return gradeCombo(m, call);
+    const t = m.table;
+    if (call.balls.length !== 1) return { ok: false, code: 'many' };
+    const n = call.balls[0];
+    if (n === 8) {
+      if (m.ask !== 'full') return { ok: false, code: 'eight' };
+      const ev = TP.evalMission(t, st.stack, m.want);
+      const missT = ev.missingTones.filter((r) => r !== 'R');
+      if (!missT.length && !ev.missingTensions.length) return { ok: true, code: 'eight' };
+      return { ok: false, code: 'early8', miss: missT.map(TP.roleKo).concat(ev.missingTensions.map((l) => '텐션 ' + l)) };
+    }
+    const b = TP.ball(t, n, call.spin || 0);
+    if (m.ask === 'one') {
+      if (!b.avoid && b.label === m.target.label) return { ok: true, b };
+      if (b.avoid) return { ok: false, code: 'avoid', b };
+      if (b.f === 0) return { ok: false, code: 'root', b };
+      if (b.role === m.target.role) return { ok: false, code: 'alt', b };
+      if (b.slot !== m.target.slot) return { ok: false, code: b.slot === 'tone' ? 'tone' : 'tension', b };
+      return { ok: false, code: 'role', b };
+    }
+    if (m.ask === 'set') {
+      if (b.f === 0) return { ok: false, code: 'root', b };
+      if (b.slot === 'tone') return { ok: false, code: 'tone', b };
+      if (b.avoid) return { ok: false, code: 'avoid', b };
+      if (st.stack.roles[b.role]) return { ok: false, code: 'dup', b };
+      return { ok: true, b };
+    }
+    // full
+    if (b.f === 0) return { ok: false, code: 'root', b };
+    if (b.avoid) return { ok: false, code: 'avoid', b };
+    const have = st.stack.roles[b.role];
+    if (b.slot === 'tone') return have ? { ok: false, code: 'dup', b } : { ok: true, b };
+    const w = m.want.find((x) => roleOf(x) === b.role);
+    if (!w) return { ok: false, code: 'extra', b };
+    if (w !== b.label) return { ok: false, code: 'alt', b, want: w };
+    if (have) return { ok: false, code: 'dup', b };
+    return { ok: true, b };
+  }
+  // 바른 부르기 목록. present는 판 위의 공 번호(바깥이 정한 차례: 가까운 공부터 등).
+  function answers(m, st, present) {
+    const ids = (present || m.balls).filter((n) => n !== 0);
+    const out = [];
+    if (m.ask === 'combo') {
+      for (const line of m.lines) if (line.every((n) => ids.includes(n)) && gradeCombo(m, { balls: line }).ok) out.push({ balls: line.slice(), spin: 0 });
+      return out;
+    }
+    for (const n of ids) for (const sp of [0, -1, 1]) {
+      const c = { balls: [n], spin: sp };
+      if (gradeCall(m, st, c).ok) out.push(c);
+    }
+    return out;
+  }
+
+  /* ---------- 출제 검사: 빈 목록이면 통과 ---------- */
+  function checkModel(m) {
+    const p = [];
+    if (!m.table) return ['key'];
+    const names = [];
+    if (m.ask === 'one') {
+      if (!m.target) return ['target'];
+      const st = start(m);
+      const ans = answers(m, st);
+      if (!ans.length) p.push('noanswer');
+      names.push(m.target.name);
+      ans.forEach((c) => names.push(TP.ball(m.table, c.balls[0], c.spin).name));
+    } else if (m.ask === 'set') {
+      const roles = new Set();
+      for (let n = 2; n <= 15; n++) for (const sp of [0, -1, 1]) {
+        const b = TP.ball(m.table, n, sp);
+        if (b.slot === 'tension' && !b.avoid) { roles.add(b.role); names.push(b.name); }
+      }
+      if (roles.size < m.count) p.push('count');
+    } else if (m.ask === 'full') {
+      for (const w of m.want) {
+        const ok = [];
+        for (let n = 2; n <= 15; n++) for (const sp of [0, -1, 1]) {
+          const b = TP.ball(m.table, n, sp);
+          if (b.label === w && !b.avoid) { ok.push(b); names.push(b.name); }
+        }
+        if (!ok.length) p.push('want');
+      }
+      [3, 5, 7].forEach((n) => names.push(TP.ball(m.table, n).name));
+    } else if (m.ask === 'combo') {
+      const good = m.lines.filter((l) => gradeCombo(m, { balls: l }).ok).length;
+      if (good !== 1) p.push('lines');
+      const all = m.lines[0].concat(m.lines[1]);
+      if (new Set(all).size !== all.length || all.includes(8) || all.includes(0)) p.push('balls');
+      for (const l of m.lines) TP.progression(m.key, l).forEach((c) => c.tones.forEach((x) => names.push(x.name)));
+    }
+    if (names.some(TP.hasDouble)) p.push('double');
+    if (TP.hasDouble(m.table.name)) p.push('double');
+    return Array.from(new Set(p));
+  }
+
+  /* ---------- 문구: 음이름·이름표 바로 뒤에 조사를 붙이지 않는다 ---------- */
+  const ballDesc = (b) => (b.slot === 'tone'
+    ? b.n + '번은 ' + b.name + ' 음, ' + TP.roleKo(b.role) + '이에요.'
+    : b.n + '번은 ' + b.name + ' 음, 텐션 ' + b.label + ' 자리예요.');
+  const avoidDesc = (b) => {
+    const c = b.clash;
+    if (b.refused < 0) return b.n + '번은 끌어도 ' + b.name + ' 음 그대로, ' + TP.roleKo(c.role) + ' ' + c.name + '의 반음 위라 어보이드예요.';
+    return b.n + '번 ' + b.name + ' 음은 ' + TP.roleKo(c.role) + ' ' + c.name + '의 반음 위라 어보이드예요.';
+  };
+  const spinPhrase = (s) => (s < 0 ? '끌어서' : s > 0 ? '밀어서' : '그냥');
+  function targetRule(m) {
+    const t = m.target, by = m.seed.by;
+    if (t.slot === 'tone') {
+      const head = by === 'name' ? t.name + ' 음은' : TP.roleKo(t.role) + '은';
+      return head + ' 근음 ' + rootName(m.table) + '에서 세어 ' + TP.ORD[t.f] + ' 글자예요.';
+    }
+    const head = by === 'name' ? t.name + ' 음은' : t.label + '음은';
+    if (t.alt === 0) return head + ' ' + TP.ORD[t.f] + ' 글자를 한 옥타브 올린 자리예요.';
+    return head + ' ' + TP.ORD[t.f] + ' 글자 ' + t.natName + ' 음을 ' + (t.alt < 0 ? '끌어 반음 내린' : '밀어 반음 올린') + ' 음이에요.';
+  }
+  const romans = (m, balls) => TP.progression(m.key, balls).map((c) => c.roman).join('–');
+  const names = (m, balls) => TP.progression(m.key, balls).map((c) => c.name).join('–');
+  const progText = (m) => {
+    const p = m.prog.map((d) => TP.chordOn(m.key, d).roman).concat([TP.tonicChord(m.key).roman]);
+    return p.join('–');
+  };
+  const COMBO_RULE = '번호를 도수로 읽어요. 근음이 4도씩 올라가야 IM7 화음으로 풀려요.';
+  function causeText(m, st, call, g) {
+    const b = g.b;
+    switch (g.code) {
+      case 'eight': return m.ask === 'combo' ? '8번은 으뜸음 자리라 콤비네이션에 넣지 않아요.' : '8번은 마지막에 화음을 울리는 공이라 지금은 부르지 않아요.';
+      case 'early8': return '아직 ' + g.miss.join(', ') + ' 자리가 비었어요. 다 모은 뒤에 8번을 불러요.';
+      case 'avoid': return avoidDesc(b) + (m.ask === 'one' ? ' ' + targetRule(m) : ' 다른 음을 골라요.');
+      case 'root':
+        if (m.ask === 'full') return '근음은 8번이 마지막에 채워요. 다른 음을 먼저 모아요.';
+        return ballDesc(b) + ' ' + (m.ask === 'one' ? targetRule(m) : '얹을 것은 텐션, 9·11·13 자리예요.');
+      case 'tone': return ballDesc(b) + ' ' + (m.ask === 'one' ? targetRule(m) : '얹을 것은 텐션, 9·11·13 자리예요.');
+      case 'tension': case 'role': return ballDesc(b) + ' ' + targetRule(m);
+      case 'alt':
+        if (m.ask === 'one') return b.n + '번을 ' + spinPhrase(call.spin) + ' 치면 ' + b.name + ' 음, 텐션 ' + b.label + ' 자리예요. ' + targetRule(m);
+        return b.n + '번을 ' + spinPhrase(call.spin) + ' 치면 텐션 ' + b.label + ' 자리예요. 목표는 ' + g.want + '음이에요.';
+      case 'dup':
+        if (b.slot === 'tension') return '텐션 ' + roleOf(b.label) + ' 자리는 이미 얹었어요. 다른 음을 골라요.';
+        return TP.roleKo(b.role) + ' 자리는 이미 있어요. 아직 빈 자리를 모아요.';
+      case 'extra': return ballDesc(b) + ' 목표 ' + TP.missionName(m.table, m.want) + ' 화음에 없는 음이에요.';
+      case 'len': return call.balls.length + '구로 부르면 화음이 ' + call.balls.length + '개 울려요. ' + progText(m) + ' 진행은 ' + m.prog.length + '구 콤비네이션이에요.';
+      case 'order': return romans(m, call.balls).split('–').slice(0, -1).join('–') + ' 차례는 거꾸로예요. ' + COMBO_RULE;
+      case 'deg': {
+        const bad = call.balls.find((n, i) => TP.degreeOfBall(n) !== m.prog[i]);
+        return bad + '번 공은 ' + TP.chordOn(m.key, TP.degreeOfBall(bad)).roman + ' 화음 자리예요. ' + COMBO_RULE;
+      }
+      default: return '다른 공을 골라요.';
+    }
+  }
+  const callWord = (call) => (call.balls.length > 1 ? call.balls.join('번 → ') + '번' : call.balls[0] + '번');
+  function acceptText(m, call) {
+    if (m.ask === 'combo') return callWord(call) + '을 불렀어요. 쳐서 차례로 맞혀요.';
+    if (call.balls[0] === 8) return '8번을 불렀어요. 넣으면 화음이 울려요.';
+    return callWord(call) + '을 ' + (call.spin ? TP.spinWord(call.spin) + '로 ' : '') + '불렀어요. 쳐서 넣어요.';
+  }
+  function fixText(m, fix) {
+    if (!fix) return '판 위에 바른 공이 없어요. 다시 놓기를 눌러요.';
+    const head = m.ask === 'one' ? targetRule(m) + ' ' : m.ask === 'combo' ? COMBO_RULE + ' ' : '';
+    const where = callWord(fix) + (fix.spin ? ' ' + TP.spinWord(fix.spin) + '로' : '으로');
+    return head + '바른 공 ' + where + ' 옮겨 뒀어요.';
+  }
+  function card(m) {
+    const t = m.table;
+    if (!t || (m.ask === 'one' && !m.target)) return '';
+    if (m.ask === 'one') {
+      const g = m.target;
+      if (g.slot === 'tone') return m.seed.by === 'name' ? t.name + '에서 ' + g.name + ' 음을 넣어요' : t.name + '의 ' + TP.roleKo(g.role) + '을 넣어요';
+      return m.seed.by === 'name' ? t.name + '에 ' + g.name + ' 음을 얹어요' : t.name + '에 ' + g.label + '음을 얹어요';
+    }
+    if (m.ask === 'set') return t.name + '에 텐션 ' + COUNT[m.count] + ' 얹어요';
+    if (m.ask === 'full') return TP.missionName(t, m.want) + ' 화음을 완성해요';
+    return progText(m) + ' 진행을 울려요';
+  }
+  const keyWord = (m) => m.key.name + '장조';
+
+  /* ---------- 흐름 ---------- */
+  function start(m) {
+    return {
+      stack: TP.baseStack(m.table, m.base), count: 0, tries: 0, wrongs: 0, clean: true,
+      call: null, fix: null, done: false, shots: 0, helps: 0, misses: 0, made: [], reveal: null,
+    };
+  }
+  function confirm(m, st, call, present) {
+    if (st.done) return { st, ev: { type: 'done' } };
+    if (st.fix && sameCall(st.fix, call)) {
+      const s = Object.assign({}, st, { call, fix: null, tries: 0, misses: 0 });
+      return { st: s, ev: { type: 'ok', fixed: true, text: acceptText(m, call) } };
+    }
+    const g = gradeCall(m, st, call);
+    if (g.ok) {
+      const s = Object.assign({}, st, { call, fix: null, tries: 0, misses: 0 });
+      return { st: s, ev: { type: 'ok', text: acceptText(m, call) } };
+    }
+    const s = Object.assign({}, st, { call: null, tries: st.tries + 1, wrongs: st.wrongs + 1, clean: false });
+    const cause = causeText(m, s, call, g);
+    if (s.tries < 2) return { st: s, ev: { type: 'wrong1', code: g.code, text: cause } };
+    s.fix = answers(m, s, present)[0] || null;
+    return { st: s, ev: { type: 'wrong2', code: g.code, text: fixText(m, s.fix), cause, fix: s.fix } };
+  }
+  // 넣어 주기의 사건 차례(시각은 바깥의 재생과 같게 helpPlan이 다시 정한다).
+  function outcome(m, st, call, events, help) {
+    const pots = events.filter((e) => e.type === 'pot').slice().sort((a, b) => a.t - b.t);
+    const potted = pots.map((e) => e.id).filter((id) => id !== 0);
+    const scratch = pots.some((e) => e.id === 0);
+    const s = Object.assign({}, st, { shots: st.shots + (help ? 0 : 1), helps: st.helps + (help ? 1 : 0) });
+    const music = [];
+    let made = false, chain = null;
+    if (m.ask === 'combo') {
+      chain = TP.chainOf(events, 0);
+      made = !!chain && chain.resolved && same(chain.balls, call.balls);
+      if (chain) {
+        const prog = TP.progression(m.key, chain.balls);
+        const skip = Math.max(0, chain.balls.length - TP.CHAIN_MAX);
+        for (let i = skip; i < chain.balls.length; i++) music.push({ kind: 'chord', t: chain.times[i], midi: prog[i - skip].midi, dur: 0.9, name: prog[i - skip].name, roman: prog[i - skip].roman });
+        if (chain.resolved) music.push({ kind: 'chord', t: at6(chain.potT + 0.05), midi: prog[prog.length - 1].midi, dur: 1.8, name: prog[prog.length - 1].name, roman: prog[prog.length - 1].roman, resolved: true });
+      }
+    } else made = potted.includes(call.balls[0]);
+    const keep = made ? [call.balls[call.balls.length - 1]] : [];
+    const respot = potted.filter((id) => !keep.includes(id));
+    let text = '';
+    if (made) {
+      s.misses = 0;
+      s.call = null;
+      if (m.ask === 'combo') {
+        s.done = true;
+        text = romans(m, call.balls) + ' (' + names(m, call.balls) + ') 풀렸어요';
+      } else {
+        const n = call.balls[0];
+        const b = TP.ball(m.table, n, call.spin || 0);
+        const at = pots.find((e) => e.id === n).t;
+        music.push({ kind: 'note', t: at, midi: b.midi, dur: 1.4, n });
+        s.stack = TP.addBall(s.stack, b).stack;
+        s.made = s.made.concat([n]);
+        if (m.ask === 'one') s.done = true;
+        if (m.ask === 'set') { s.count = st.count + 1; if (s.count >= m.count) s.done = true; }
+        if (m.ask === 'full' && n === 8) s.done = true;
+        text = n === 8 ? TP.stackName(m.table, s.stack) + ' 화음이 울려요' : TP.say(m.table, b, call.spin || 0).short;
+        if (s.done) {
+          const v = TP.voicing(m.table, s.stack);
+          s.reveal = { t: at6(at + 0.35), midi: v.map((x) => x.midi), roles: v.map((x) => x.role), name: TP.stackName(m.table, s.stack) };
+          music.push({ kind: 'reveal', t: s.reveal.t, midi: s.reveal.midi, dur: 2.6 });
+        }
+      }
+      if (s.done) text += ' · 임무 끝';
+    } else {
+      s.misses = st.misses + 1;
+      if (m.ask === 'combo' && chain && chain.balls.length) text = romans(m, chain.balls.slice(0, TP.CHAIN_MAX)).split('–').slice(0, -1).join('–') + ' 차례로 맞았어요. 부른 차례와 달라요.';
+      else text = callWord(call) + '이 들어가지 않았어요.';
+      if (m.ask === 'combo' && chain && same(chain.balls, call.balls) && !chain.resolved) text = '마지막 공이 들어가지 않았어요.';
+      text += s.misses >= 2 ? ' 넣어 주기로 넘어가도 돼요.' : ' 다시 쳐요.';
+    }
+    if (respot.length) text += ' ' + respot.join('·') + '번은 제자리로 돌아와요.';
+    if (scratch) text += ' 수구는 다시 놓아요.';
+    return { st: s, ev: { made, respot, scratch, music, chain, text } };
+  }
+  // 부름을 푼다(스핀을 바꿀 때). 채점하지 않고 기록도 바꾸지 않는다.
+  function release(st) { return st.call ? Object.assign({}, st, { call: null, misses: 0 }) : st; }
+  function result(m, st) {
+    return { mark: st.clean ? '●' : '◐', wrongs: st.wrongs, shots: st.shots, helps: st.helps };
+  }
+
+  /* ---------- 단의 차례와 기록 ---------- */
+  const stageIds = (n) => SEEDS.ofStage(n).map((s) => s.id);
+  // 차례: 1 … n−1, 그다음 ◐였던 임무를 한 번씩, 마지막에 마감 임무.
+  function stageQueue(n, records) {
+    const ids = stageIds(n);
+    const body = ids.slice(0, -1);
+    const again = body.filter((id) => records[id] && records[id].mark === '◐');
+    return { body, again, last: ids[ids.length - 1] };
+  }
+  const stageDone = (n, records) => stageIds(n).every((id) => !!records[id]);
+  const unlocked = (n, records) => n === 1 || stageDone(n - 1, records);
+  const stampNeed = (n) => Math.ceil(stageIds(n).length * 0.8 - 1e-9);
+  const stamp = (n, records) => stageDone(n, records) && stageIds(n).filter((id) => records[id].mark === '●').length >= stampNeed(n);
+  function putRecord(records, id, res) {
+    if (records[id]) return records;
+    const r = Object.assign({}, records);
+    r[id] = { mark: res.mark, wrongs: res.wrongs, shots: res.shots, helps: res.helps };
+    return r;
+  }
+
+  return {
+    same, sameCall, parseTarget, buildModel, gradeCall, answers, checkModel,
+    causeText, acceptText, fixText, card, keyWord, targetRule, progText, romans, names,
+    start, confirm, outcome, release, result,
+    stageIds, stageQueue, stageDone, unlocked, stampNeed, stamp, putRecord,
+  };
+})(typeof TP !== 'undefined' ? TP : require('./theory.js'), typeof SEEDS !== 'undefined' ? SEEDS : require('./seeds.js'));
+if (typeof module !== 'undefined' && module.exports) module.exports = FLOW;
+
 </script>
 <script>
 /*@@PHYS@@*/
