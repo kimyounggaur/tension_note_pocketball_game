@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>텐션 포켓볼 · 콜 샷과 일곱 단 스파이크</title>
+<title>텐션 포켓볼</title>
 <style>
 :root{--bg:#12141a;--panel:#1a1e27;--panel2:#232834;--line:#3b4352;--cline:#7d8798;--text:#eceff4;--muted:#b4bcc9;--brass:#e0b04a;--tone:#4cc9a7;--tens:#9db4ff;--avoid:#ff9b73}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -60,8 +60,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .stagebtn .sn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stagebtn .marks{font-size:12px;color:var(--muted);white-space:nowrap}
 .stagebtn.is-lock{opacity:.6}
-.sheet-row{display:flex;gap:6px;flex:none}
-.sheet-row .btn{flex:1 1 0;font-size:12px}
+.sheet-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;flex:none}
+.sheet-row .btn{font-size:12px;line-height:15px}
+.wipe{display:flex;flex-direction:column;gap:6px;flex:none}
+.wipe[hidden]{display:none}
 .sheet.end{top:auto;height:calc(212px + env(safe-area-inset-bottom));padding-top:10px;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
 .endmark{font-size:28px;line-height:34px;font-weight:700;color:var(--brass)}
 .endline{font-size:13px;line-height:19px;color:var(--muted)}
@@ -90,15 +92,22 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
     <button class="btn" id="btn-fine-r" type="button" aria-label="오른쪽으로 0.5도 돌리기">0.5° ›</button>
     <button class="btn" id="btn-main" type="button">공을 겨눠요</button>
   </div>
-  <div class="selftest" id="selftest">검사 중</div>
+  <div class="selftest" id="selftest" hidden>검사 중</div>
   <div class="sheet" id="sheet-map" hidden>
     <h2>단 고르기</h2>
     <div class="grow" id="stages"></div>
-    <div class="sheet-row">
+    <div class="wipe" id="wipe-ask" hidden>
+      <p>기록을 모두 지울까요?</p>
+      <div class="sheet-row">
+        <button class="btn" id="btn-wipe-yes" type="button">지우기</button>
+        <button class="btn" id="btn-wipe-no" type="button">그대로 두기</button>
+      </div>
+    </div>
+    <div class="sheet-row" id="map-row">
       <button class="btn" id="btn-assist" type="button" aria-pressed="true">보조선 켬</button>
       <button class="btn" id="btn-bgm" type="button" aria-pressed="false">배경음악 켜기</button>
-      <button class="btn" id="btn-open" type="button" aria-pressed="true">모든 단 열기</button>
       <button class="btn" id="btn-wipe" type="button">기록 지우기</button>
+      <button class="btn" id="btn-open" type="button" aria-pressed="false" hidden>모든 단 열림</button>
     </div>
   </div>
   <div class="sheet" id="sheet-intro" hidden>
@@ -2052,9 +2061,11 @@ const FLOWMAP = {
   boot: ['map'], map: ['intro', 'map'], intro: ['play', 'map'],
   play: ['play', 'rolling', 'map'], rolling: ['play', 'end'], end: ['play', 'map'],
 };
+/* 시험 모드: 주소가 #test일 때만 켠다. 페이지를 열 때 한 번 읽고, 저장하지 않는다. */
+const TEST = location.hash === '#test';
 const S = {
   mode: 'boot', stage: 1, plan: null, mid: null, model: null, fst: null, repeat: false,
-  balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: true,
+  balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: false,
   shot: null, msg: '', cand: null, pick: null, speed: 1, last: null, lastEnd: null, lastConfirm: null, stageMsg: '',
 };
 function setState(next) {
@@ -2489,8 +2500,14 @@ function renderMap() {
   $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
   $('btn-bgm').setAttribute('aria-pressed', String(A.bgm));
   $('btn-bgm').textContent = A.bgm ? '배경음악 끄기' : '배경음악 켜기';
+  $('btn-open').hidden = !TEST;
   $('btn-open').setAttribute('aria-pressed', String(S.openAll));
-  $('btn-open').textContent = S.openAll ? '모든 단 열림' : '차례대로 열기';
+  $('btn-open').textContent = S.openAll ? '모든 단 열림' : '모든 단 열기';
+  askWipe(false);
+}
+function askWipe(on) {
+  $('wipe-ask').hidden = !on;
+  $('map-row').hidden = on;
 }
 function renderEnd(res) {
   $('end-mark').textContent = res.mark;
@@ -2592,7 +2609,19 @@ $('btn-next').addEventListener('click', () => nextMission());
 $('btn-assist').addEventListener('click', () => { S.assist = !S.assist; SAVE = STORE.setSetting(SAVE, 'assist', S.assist); persist(); renderMap(); });
 $('btn-bgm').addEventListener('click', () => { A.bgm = !A.bgm; SAVE = STORE.setSetting(SAVE, 'bgm', A.bgm); persist(); if (!A.bgm) stopPad(); renderMap(); });
 $('btn-open').addEventListener('click', () => { S.openAll = !S.openAll; renderMap(); });
-$('btn-wipe').addEventListener('click', () => { SAVE = STORE.setSetting(STORE.empty(), 'assist', S.assist); persist(); S.stageMsg = '기록을 지웠어요.'; renderMap(); });
+$('btn-wipe').addEventListener('click', () => { askWipe(true); $('btn-wipe-no').focus(); });
+$('btn-wipe-no').addEventListener('click', () => { askWipe(false); $('btn-wipe').focus(); });
+$('btn-wipe-yes').addEventListener('click', () => {
+  SAVE = STORE.setSetting(STORE.empty(), 'assist', S.assist);
+  persist();
+  A.on = SAVE.settings.sound;
+  A.bgm = SAVE.settings.bgm;
+  if (!A.bgm) stopPad();
+  S.stageMsg = '기록을 지웠어요.';
+  renderMap();
+  syncSound();
+  $('btn-wipe').focus();
+});
 $('btn-sound').addEventListener('click', () => {
   if (A.on && audioRunning()) { A.on = false; cancelGroup(); stopPad(); } else { A.on = true; unlock(); }
   SAVE = STORE.setSetting(SAVE, 'sound', A.on); persist();
@@ -2600,6 +2629,7 @@ $('btn-sound').addEventListener('click', () => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.target && e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (e.key === 'Escape' && S.mode === 'map' && !$('wipe-ask').hidden) { askWipe(false); $('btn-wipe').focus(); e.preventDefault(); return; }
   if (S.mode === 'map' && /^[1-7]$/.test(e.key)) { openIntro(+e.key); e.preventDefault(); return; }
   if (S.mode === 'intro' && e.key === 'Enter') { beginStage(); e.preventDefault(); return; }
   if (S.mode === 'end' && e.key === 'Enter') { nextMission(); e.preventDefault(); return; }
@@ -2620,19 +2650,24 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
-/* ---------- 페이지 안 자가검사 ---------- */
-const T0 = performance.now();
-const THEORY = runTheoryTests(TP);
-const FLOWT = runFlowTests(TP, SEEDS, FLOW, PHYS, STORE);
-const SELF = { theory: { pass: THEORY.pass, total: THEORY.total }, flow: { pass: FLOWT.pass, total: FLOWT.total }, ms: Math.round(performance.now() - T0) };
-$('selftest').textContent = '이론 검사 ' + THEORY.pass + '/' + THEORY.total + ' · 흐름 검사 ' + FLOWT.pass + '/' + FLOWT.total;
+/* ---------- 페이지 안 자가검사: 시험 모드(#test)에서만 돌고 보인다 ---------- */
+let SELF = null;
+if (TEST) {
+  const T0 = performance.now();
+  const THEORY = runTheoryTests(TP);
+  const FLOWT = runFlowTests(TP, SEEDS, FLOW, PHYS, STORE);
+  SELF = { theory: { pass: THEORY.pass, total: THEORY.total }, flow: { pass: FLOWT.pass, total: FLOWT.total }, ms: Math.round(performance.now() - T0) };
+  $('selftest').textContent = '이론 검사 ' + THEORY.pass + '/' + THEORY.total + ' · 흐름 검사 ' + FLOWT.pass + '/' + FLOWT.total;
+  $('selftest').hidden = false;
+}
 
 /* ---------- 시작 ---------- */
 renderMap();
 setState('map');
 requestAnimationFrame(loop);
 
-window.__spike = {
+/* 검증 훅: 시험 모드(#test)에서만 붙인다. 제품 주소에서는 만들지 않는다. */
+if (TEST) window.__spike = {
   version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF, A, PAD, duckPlan, padMidis,
   info() {
     const m = tbl.getScreenCTM();
