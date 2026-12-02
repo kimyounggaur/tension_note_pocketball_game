@@ -867,7 +867,83 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FLOW;
 /*@@PHYS@@*/
 </script>
 <script>
-/*@@STORE@@*/
+/* 텐션포켓볼 저장 규칙 (STORE)
+ * 저장 키 tpb_save_v1, 구조에 version: 1. 처음 기록이 남는다. 읽을 수 없으면 백업, 그것도 안 되면 빈 저장.
+ * open()만 바깥(localStorage)을 만지고, 막혀 있으면 메모리로 이어 간다. 나머지는 순수 함수다.
+ */
+const STORE = (() => {
+  'use strict';
+  const KEY = 'tpb_save_v1';
+  const BACKUP = 'tpb_save_backup';
+  const MARKS = ['●', '◐'];
+  const empty = () => ({ version: 1, records: {}, settings: { assist: true, sound: true, bgm: false } });
+  const isInt = (x) => Number.isInteger(x) && x >= 0 && x < 1e6;
+
+  // 모양이 맞는 저장만 받는다. 모르는 칸은 버리고, 빠진 설정은 기본값으로 채운다.
+  function normalize(o) {
+    if (!o || typeof o !== 'object' || o.version !== 1) return null;
+    if (!o.records || typeof o.records !== 'object' || Array.isArray(o.records)) return null;
+    const out = empty();
+    for (const id of Object.keys(o.records)) {
+      const r = o.records[id];
+      if (!/^d[1-7]-0[1-9]$/.test(id) || !r || !MARKS.includes(r.mark)) continue;
+      if (![r.wrongs, r.shots, r.helps].every(isInt)) continue;
+      out.records[id] = { mark: r.mark, wrongs: r.wrongs, shots: r.shots, helps: r.helps };
+    }
+    const s = o.settings || {};
+    for (const k of Object.keys(out.settings)) if (typeof s[k] === 'boolean') out.settings[k] = s[k];
+    return out;
+  }
+  const encode = (save) => JSON.stringify(save);
+  function decode(text, backupText) {
+    for (const [src, t] of [['main', text], ['backup', backupText]]) {
+      if (typeof t !== 'string' || !t) continue;
+      try {
+        const n = normalize(JSON.parse(t));
+        if (n) return { save: n, from: src };
+      } catch (e) { /* 다음 후보 */ }
+    }
+    return { save: empty(), from: 'empty' };
+  }
+  function putRecord(save, id, res) {
+    if (save.records[id]) return save;
+    const records = Object.assign({}, save.records);
+    records[id] = { mark: res.mark, wrongs: res.wrongs, shots: res.shots, helps: res.helps };
+    return Object.assign({}, save, { records });
+  }
+  function setSetting(save, k, v) {
+    if (!(k in save.settings) || typeof v !== 'boolean') return save;
+    return Object.assign({}, save, { settings: Object.assign({}, save.settings, { [k]: v }) });
+  }
+
+  // 바깥 저장소. 쓰기에 실패하면 메모리 모드로 바꾸고 그대로 이어 간다.
+  function open(storage) {
+    const mem = {};
+    let mode = 'local';
+    const get = (k) => {
+      if (mode === 'local') { try { return storage.getItem(k); } catch (e) { mode = 'memory'; } }
+      return k in mem ? mem[k] : null;
+    };
+    const put = (k, v) => {
+      mem[k] = v;
+      if (mode === 'local') { try { storage.setItem(k, v); return; } catch (e) { mode = 'memory'; } }
+    };
+    if (!storage) mode = 'memory';
+    return {
+      load() { return decode(get(KEY), get(BACKUP)); },
+      store(save) {
+        const prev = get(KEY);
+        if (prev) put(BACKUP, prev);
+        put(KEY, encode(save));
+      },
+      get mode() { return mode; },
+    };
+  }
+
+  return { KEY, BACKUP, empty, normalize, encode, decode, putRecord, setSetting, open };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = STORE;
+
 </script>
 <script>
 /* 텐션포켓볼 이론 검사 v0.2 — Node와 스파이크 페이지가 같은 글자를 쓴다. */
