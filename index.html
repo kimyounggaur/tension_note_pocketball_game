@@ -864,7 +864,284 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FLOW;
 
 </script>
 <script>
-/*@@PHYS@@*/
+/* 텐션포켓볼 물리 (PHYS) — 2D 당구. 한 샷 전체를 미리 계산한다. DOM과 오디오를 만지지 않는다.
+ * 공 지름 = 1. 판은 W × H. 같은 입력이면 같은 결과가 나온다.
+ */
+const PHYS = (() => {
+  'use strict';
+  const W = 10, H = 16, R = 0.5, PAD = 0.8;
+  const DT = 1 / 240, A_ROLL = 9, V_MIN = 3, V_MAX = 24;
+  const E_BALL = 0.96, E_CUSH = 0.78, SPIN_K = 0.55, STOP = 0.04, T_MAX = 14;
+  const POT_T = 0.2, MIN_POWER = 0.06;
+  const POCKETS = [[0, 0], [W, 0], [0, H], [W, H], [0, H / 2], [W, H / 2]];
+  const P_RAD = [0.88, 0.88, 0.88, 0.88, 0.8, 0.8];
+  const HEAD = [W / 2, 13.4];
+  const CENTER = [W / 2, H / 2];
+  const LINE_STEP = 1.15;          // 콤비네이션 줄의 공 간격(중심 사이)
+  const EIGHT_SPOT = [2.5, 3.0];   // 콤비네이션 판의 8번 자리
+
+  const mulberry32 = (a) => () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  function simulate(start, shot) {
+    const B = start.map((b) => ({ id: b.id, x: b.x, y: b.y, vx: 0, vy: 0, in: true }));
+    const N = B.length;
+    const cue = B.find((b) => b.id === 0);
+    const v0 = V_MIN + (V_MAX - V_MIN) * shot.power;
+    cue.vx = Math.sin(shot.angle) * v0;
+    cue.vy = -Math.cos(shot.angle) * v0;
+    const spin = shot.spin || 0;
+    let spinUsed = false;
+    const events = [], potT = {}, potPos = {};
+    const maxF = Math.ceil(T_MAX * 60) + 3;
+    const frames = new Float32Array(maxF * N * 2);
+    let nF = 0;
+    const touching = new Set();
+    const rec = () => {
+      const o = nF * N * 2;
+      for (let i = 0; i < N; i++) { frames[o + 2 * i] = B[i].x; frames[o + 2 * i + 1] = B[i].y; }
+      nF++;
+    };
+    rec();
+    const maxSteps = Math.round(T_MAX / DT);
+    for (let step = 1; step <= maxSteps; step++) {
+      const t = Math.round(step * DT * 1e6) / 1e6;
+      for (const b of B) {
+        if (!b.in) continue;
+        b.x += b.vx * DT; b.y += b.vy * DT;
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > 0) {
+          const ns = sp - A_ROLL * DT;
+          if (ns <= STOP) { b.vx = 0; b.vy = 0; } else { const k = ns / sp; b.vx *= k; b.vy *= k; }
+        }
+      }
+      for (const b of B) {            // 구멍은 쿠션보다 먼저 판정한다
+        if (!b.in) continue;
+        for (let k = 0; k < 6; k++) {
+          const dx = b.x - POCKETS[k][0], dy = b.y - POCKETS[k][1];
+          if (dx * dx + dy * dy < P_RAD[k] * P_RAD[k]) {
+            b.in = false; b.vx = 0; b.vy = 0;
+            b.x = POCKETS[k][0]; b.y = POCKETS[k][1];
+            potT[b.id] = t; potPos[b.id] = [b.x, b.y];
+            events.push({ type: 'pot', id: b.id, t, pocket: k });
+            break;
+          }
+        }
+      }
+      for (const b of B) {            // 쿠션
+        if (!b.in) continue;
+        if (b.x < R) { b.x = R; if (b.vx < 0) { if (-b.vx > 0.6) events.push({ type: 'cush', id: b.id, t, v: -b.vx }); b.vx = -b.vx * E_CUSH; } }
+        else if (b.x > W - R) { b.x = W - R; if (b.vx > 0) { if (b.vx > 0.6) events.push({ type: 'cush', id: b.id, t, v: b.vx }); b.vx = -b.vx * E_CUSH; } }
+        if (b.y < R) { b.y = R; if (b.vy < 0) { if (-b.vy > 0.6) events.push({ type: 'cush', id: b.id, t, v: -b.vy }); b.vy = -b.vy * E_CUSH; } }
+        else if (b.y > H - R) { b.y = H - R; if (b.vy > 0) { if (b.vy > 0.6) events.push({ type: 'cush', id: b.id, t, v: b.vy }); b.vy = -b.vy * E_CUSH; } }
+      }
+      for (let i = 0; i < N; i++) {   // 공끼리
+        const a = B[i];
+        if (!a.in) continue;
+        for (let j = i + 1; j < N; j++) {
+          const b = B[j];
+          if (!b.in) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+          const key = a.id * 16 + b.id;
+          if (d2 < 1) {
+            const d = Math.sqrt(d2) || 1e-6, nx = dx / d, ny = dy / d, ov = (1 - d) / 2;
+            a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+            const rvn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+            if (rvn > 0) {
+              const jn = (1 + E_BALL) / 2 * rvn;
+              const c = a.id === 0 ? a : (b.id === 0 ? b : null);
+              const pre = c ? Math.hypot(c.vx, c.vy) : 0;
+              const applySpin = !!c && spin !== 0 && !spinUsed && pre > 0;
+              const ux = applySpin ? c.vx / pre : 0, uy = applySpin ? c.vy / pre : 0;
+              a.vx -= jn * nx; a.vy -= jn * ny; b.vx += jn * nx; b.vy += jn * ny;
+              if (applySpin) { c.vx += spin * SPIN_K * rvn * ux; c.vy += spin * SPIN_K * rvn * uy; spinUsed = true; }
+              if (!touching.has(key) && rvn > 0.15) events.push({ type: 'hit', a: a.id, b: b.id, t, v: rvn });
+            }
+            touching.add(key);
+          } else if (touching.has(key) && d2 > 1.0004) touching.delete(key);
+        }
+      }
+      if (step % 4 === 0) rec();
+      if (step % 12 === 0 && B.every((b) => !b.in || (b.vx === 0 && b.vy === 0))) break;
+    }
+    rec();
+    return {
+      frames, nF, N, ids: B.map((b) => b.id), events, potT, potPos, spinUsed,
+      duration: (nF - 1) / 60,
+      final: B.map((b) => ({ id: b.id, x: b.x, y: b.y, in: b.in })),
+    };
+  }
+
+  // 연습 배치: 3열 5행 격자에 번호를 무작위로 섞는다(정삼각형 랙이 아니다). 수구는 HEAD.
+  function makeLayout(seed) {
+    const rnd = mulberry32(seed);
+    const xs = [2.3, 5.0, 7.7], ys = [2.6, 4.6, 6.6, 8.6, 10.6];
+    const slots = [];
+    for (const y of ys) for (const x of xs) slots.push([x + (rnd() - 0.5) * 0.7, y + (rnd() - 0.5) * 0.7]);
+    const nums = Array.from({ length: 15 }, (_, i) => i + 1);
+    for (let i = nums.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const tmp = nums[i]; nums[i] = nums[j]; nums[j] = tmp;
+    }
+    return [{ id: 0, x: HEAD[0], y: HEAD[1] }].concat(nums.map((n, i) => ({ id: n, x: slots[i][0], y: slots[i][1] })));
+  }
+
+  // 콤비네이션 배치: 수구는 가운데, 왼쪽 줄은 왼쪽 가운데 구멍으로, 오른쪽 줄은 오른쪽 가운데 구멍으로 놓인다.
+  function comboLayout(lines) {
+    const out = [{ id: 0, x: CENTER[0], y: CENTER[1] }];
+    const [left, right] = lines;
+    left.forEach((n, i) => out.push({ id: n, x: CENTER[0] - LINE_STEP * (i + 1), y: CENTER[1] }));
+    right.forEach((n, i) => out.push({ id: n, x: CENTER[0] + LINE_STEP * (i + 1), y: CENTER[1] }));
+    if (!left.includes(8) && !right.includes(8)) out.push({ id: 8, x: EIGHT_SPOT[0], y: EIGHT_SPOT[1] });
+    return out;
+  }
+  // 줄을 따라 친 샷의 각도: 왼쪽 −90°, 오른쪽 +90°.
+  const lineAngle = (side) => (side === 0 ? -Math.PI / 2 : Math.PI / 2);
+
+  const free = (balls, x, y, skip) => x >= R && x <= W - R && y >= R && y <= H - R
+    && POCKETS.every((p, k) => Math.hypot(x - p[0], y - p[1]) > P_RAD[k] + 0.6)
+    && balls.every((b) => b.id === skip || Math.hypot(b.x - x, b.y - y) >= 1.05);
+  // 부르지 않고 들어간 공을 되돌린다: 원래 자리가 비었으면 거기, 아니면 가까운 빈 자리.
+  function respot(balls, id, prefer) {
+    const [px, py] = prefer;
+    if (free(balls, px, py, id)) return [px, py];
+    for (let r = 0.25; r < 12; r += 0.25) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * 2 * Math.PI;
+        const x = Math.round((px + r * Math.cos(a)) * 1000) / 1000, y = Math.round((py + r * Math.sin(a)) * 1000) / 1000;
+        if (free(balls, x, y, id)) return [x, y];
+      }
+    }
+    return [W / 2, 3];
+  }
+  function respawnCue(balls) {
+    let y = HEAD[1];
+    for (let k = 0; k < 40; k++) {
+      if (balls.every((b) => Math.hypot(b.x - HEAD[0], b.y - y) >= 1.05)) break;
+      y -= 1.1;
+    }
+    return [HEAD[0], y];
+  }
+
+  // 쏘는 방향: 각도 0은 위쪽(판의 먼 쪽)이다. 처음 맞는 공과 고스트 공 자리.
+  function ray(balls, c, a) {
+    const dx = Math.sin(a), dy = -Math.cos(a);
+    let tBest = Infinity, hit = null;
+    for (const b of balls) {
+      if (b.id === 0) continue;
+      const wx = b.x - c.x, wy = b.y - c.y, pr = wx * dx + wy * dy;
+      if (pr <= 0) continue;
+      const pe2 = wx * wx + wy * wy - pr * pr;
+      if (pe2 >= 1) continue;
+      const t = pr - Math.sqrt(1 - pe2);
+      if (t > 0 && t < tBest) { tBest = t; hit = b; }
+    }
+    let tw = Infinity;
+    if (dx > 1e-9) tw = Math.min(tw, (W - R - c.x) / dx); else if (dx < -1e-9) tw = Math.min(tw, (R - c.x) / dx);
+    if (dy > 1e-9) tw = Math.min(tw, (H - R - c.y) / dy); else if (dy < -1e-9) tw = Math.min(tw, (R - c.y) / dy);
+    if (hit && tBest < tw) {
+      const gx = c.x + dx * tBest, gy = c.y + dy * tBest;
+      const ox = hit.x - gx, oy = hit.y - gy, ol = Math.hypot(ox, oy) || 1;
+      return { gx, gy, hit, ox: ox / ol, oy: oy / ol, dx, dy };
+    }
+    return { gx: c.x + dx * tw, gy: c.y + dy * tw, hit: null, dx, dy };
+  }
+  // 조준한 줄: 처음 맞는 공, 그 공이 밀려가는 방향에 놓인 다음 공 … (콤비네이션 부르기에 쓴다)
+  function projectChain(balls, c, a, max) {
+    const r = ray(balls, c, a);
+    if (!r.hit) return [];
+    const ids = [r.hit.id];
+    let cur = r.hit, dx = r.ox, dy = r.oy;
+    while (ids.length < max) {
+      let best = null, bt = Infinity;
+      for (const b of balls) {
+        if (b.id === 0 || ids.includes(b.id)) continue;
+        const wx = b.x - cur.x, wy = b.y - cur.y, pr = wx * dx + wy * dy;
+        if (pr <= 0) continue;
+        if (wx * wx + wy * wy - pr * pr >= 1) continue;
+        if (pr < bt) { bt = pr; best = b; }
+      }
+      if (!best) break;
+      const nx = best.x - cur.x, ny = best.y - cur.y, nl = Math.hypot(nx, ny) || 1;
+      ids.push(best.id); dx = nx / nl; dy = ny / nl; cur = best;
+    }
+    return ids;
+  }
+  const nearestPocket = (x, y) => {
+    let k = 0, d = Infinity;
+    POCKETS.forEach((p, i) => { const e = Math.hypot(x - p[0], y - p[1]); if (e < d) { d = e; k = i; } });
+    return k;
+  };
+
+  // 넣어 주기: 부른 공(콤비네이션이면 줄)을 곧게 구멍까지 굴리는 정해진 재생. 물리를 쓰지 않는다.
+  function helpPlan(balls, call) {
+    const ids = balls.map((b) => b.id);
+    const N = ids.length;
+    const pos = {};
+    balls.forEach((b) => { pos[b.id] = [b.x, b.y]; });
+    const segs = [];          // [id, from, to, t0, t1]
+    const events = [];
+    let t = 0;
+    const speed = 9;
+    const go = (id, to) => {
+      const from = pos[id];
+      const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const dur = Math.max(0.18, Math.min(0.9, d / speed));
+      segs.push([id, from.slice(), to.slice(), t, t + dur]);
+      pos[id] = to.slice();
+      t += dur;
+    };
+    const chain = call.balls;
+    {
+      // 수구가 첫 공에 닿고, 각 공이 다음 공에 닿는다. 그래야 연쇄로도 읽힌다.
+      let prev = 0;
+      for (const id of chain) {
+        const p = pos[prev], q = pos[id];
+        const ux = q[0] - p[0], uy = q[1] - p[1], ul = Math.hypot(ux, uy) || 1;
+        go(prev, [q[0] - (ux / ul), q[1] - (uy / ul)]);
+        events.push({ type: 'hit', a: prev, b: id, t, v: 6 });
+        prev = id;
+      }
+    }
+    const last = chain[chain.length - 1];
+    const k = nearestPocket(pos[last][0], pos[last][1]);
+    go(last, POCKETS[k]);
+    events.push({ type: 'pot', id: last, t, pocket: k });
+    const duration = t;
+    const nF = Math.max(2, Math.ceil(duration * 60) + 1);
+    const frames = new Float32Array(nF * N * 2);
+    for (let f = 0; f < nF; f++) {
+      const tt = Math.min(duration, f / 60);
+      ids.forEach((id, i) => {
+        let p = balls[i].x !== undefined ? [balls[i].x, balls[i].y] : pos[id];
+        for (const s of segs) {
+          if (s[0] !== id) continue;
+          if (tt >= s[4]) p = s[2];
+          else if (tt > s[3]) { const a = (tt - s[3]) / (s[4] - s[3]); p = [s[1][0] + (s[2][0] - s[1][0]) * a, s[1][1] + (s[2][1] - s[1][1]) * a]; }
+          else if (tt <= s[3] && p === undefined) p = s[1];
+        }
+        frames[(f * N + i) * 2] = p[0];
+        frames[(f * N + i) * 2 + 1] = p[1];
+      });
+    }
+    const potT = {}, potPos = {};
+    potT[last] = duration; potPos[last] = POCKETS[k].slice();
+    const final = ids.map((id) => ({ id, x: pos[id][0], y: pos[id][1], in: id !== last }));
+    return { frames, nF, N, ids, events, potT, potPos, spinUsed: false, duration, final, help: true };
+  }
+
+  return {
+    W, H, R, PAD, DT, A_ROLL, V_MIN, V_MAX, E_BALL, E_CUSH, SPIN_K, STOP, T_MAX, POT_T, MIN_POWER,
+    POCKETS, P_RAD, HEAD, CENTER, LINE_STEP, EIGHT_SPOT,
+    mulberry32, simulate, makeLayout, comboLayout, lineAngle, respot, respawnCue, ray, projectChain, nearestPocket, helpPlan,
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PHYS;
+
 </script>
 <script>
 /* 텐션포켓볼 저장 규칙 (STORE)
