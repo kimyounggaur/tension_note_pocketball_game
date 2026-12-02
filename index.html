@@ -2012,10 +2012,14 @@ function shotDucks(sh) {
 
 // 음높이가 있는 소리는 판 위 공의 음과 그 화음뿐이다.
 function playMusic(list, t0) {
+  // 콤비네이션 화음: 다음 화음이 앞 화음의 길이 안에서 시작하면 앞 화음을 줄여 겹치지 않게 한다. 풀림 화음은 그대로 두고, 목록은 고치지 않고 예약할 때만 줄인다.
+  const chords = list.filter((x) => x.kind === 'chord').sort((p, q) => p.t - q.t);
+  const cut = new Map();
+  chords.forEach((x, i) => { const nx = chords[i + 1]; if (nx && !x.resolved && nx.t < x.t + x.dur) cut.set(x, Math.min(x.dur, nx.t - x.t + 0.1)); });
   for (const x of list) {
     const when = t0 + x.t;
     if (x.kind === 'note') tone(x.midi, when, x.dur, 0.22);
-    else if (x.kind === 'chord') x.midi.forEach((m) => tone(m, when, x.dur, 0.08));
+    else if (x.kind === 'chord') x.midi.forEach((m) => tone(m, when, cut.has(x) ? cut.get(x) : x.dur, 0.08));
     else if (x.kind === 'reveal') x.midi.forEach((m, i) => tone(m, when + i * 0.03, x.dur, 0.09));
     else if (x.kind === 'clash') { tone(x.midi[0], when, 0.32, 0.16); tone(x.midi[1], when, 0.32, 0.12); }
   }
