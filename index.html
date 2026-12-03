@@ -13,13 +13,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 #app{position:relative;height:100vh;height:100dvh;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 8px calc(6px + env(safe-area-inset-bottom))}
 .row{display:flex;gap:4px;flex:none}
 .btn{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:44px;min-width:44px;padding:0 6px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;word-break:keep-all}
-.btn:focus-visible,.power:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.btn:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .btn[aria-pressed="true"]{border-color:var(--brass);background:#2e3646;color:#fff}
 .btn:disabled,.btn[aria-disabled="true"]{color:var(--muted);cursor:default;opacity:1}
 .top{display:flex;gap:4px;height:52px;flex:none}
 .top .btn{height:52px;font-size:12px}
 #btn-map{width:48px;font-weight:700}
-#btn-sound{width:100%;height:44px;flex:none;padding:0 2px;font-size:12px;line-height:14px;white-space:normal}
 .card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 8px;overflow:hidden}
 .cmeta{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px}
 .cq{font-size:14px;font-weight:700;line-height:17px;max-height:34px;overflow:hidden}
@@ -37,15 +36,73 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .stage{flex:1 1 0;min-height:0;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 56px;grid-template-rows:minmax(0,1fr) 52px;gap:4px 6px}
 .play{grid-column:1;grid-row:1;min-width:0;position:relative}
 #tbl{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none}
-.side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:4px}
-.power{flex:1 1 0;min-height:90px;position:relative;border:1px solid var(--line);border-radius:10px;background:#0f1218;touch-action:none;overflow:hidden;cursor:ns-resize}
-.power[aria-disabled="true"]{opacity:.45;cursor:default}
-.pfill{position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(#e0b04a,#b9792b)}
-.pmark,.plabel{position:absolute;left:4px;right:4px;text-align:center;font-size:12px;font-weight:700;color:var(--text);background:rgba(0,0,0,.62);border-radius:6px;padding:1px 0;pointer-events:none}
-.pmark{top:4px}.plabel{bottom:4px}
-.spin{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;height:44px;width:100%;padding:0;flex:none}
-.spin .sym{font-size:16px;font-weight:700}
-.spin .lab{font-size:12px}
+/* 샷 패널 B(v2.2, 큐와 수구): 위에서부터 보조 단추, 스핀(수구의 칠 곳), 빈자리, 세기(큐를 당긴다). 색: 고른 것 상아, 칠 곳 분필 파랑, 힘 황동, 초점 흰 고리 */
+.side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:8px;min-height:0}
+.ubtn{width:100%;height:44px;flex:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:transparent;border-color:#5e6676;font-size:12px;line-height:14px;white-space:nowrap}
+.ubtn[hidden]{display:none}
+.ubtn[aria-pressed="true"]{border-color:#f3ead7;background:transparent;color:var(--text)}
+.ubtn>*{pointer-events:none}
+.ubtn svg{width:16px;height:16px;flex:none}
+.side .btn:focus-visible{outline-color:#fff;outline-offset:2px}
+#btn-cam[data-to="cue"] .i-top,#btn-cam[data-to="top"] .i-cue{display:none}
+.hitpt{flex:none;display:flex;flex-direction:column;border:1px solid #5e6676;border-radius:14px;background:#171b23;overflow:hidden}
+.hp{font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%;height:46px;padding:0;border:0;background:transparent;color:#8e96a3;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .14s ease}
+.hp>*{pointer-events:none}
+.hp .sym{font-size:18px;line-height:19px;font-weight:700}
+.hp .lab{font-size:12px;line-height:14px;font-weight:500}
+.hp[aria-pressed="true"]{background:#20252f}
+.hp[aria-pressed="true"] .sym{color:#6aa8ec}
+.hp[aria-pressed="true"] .lab{color:#f3ead7;font-weight:700}
+.hp:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.hp-mid{height:58px;gap:3px}
+.hp .ball{position:relative;display:block;width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff 0%,#f3ead7 42%,#d8cbb0 78%,#b3a483 100%);box-shadow:inset -2px -3px 6px rgba(0,0,0,.16)}
+.hp .dot{position:absolute;left:14px;top:14px;width:8px;height:8px;border-radius:50%;background:#2f78c4;transition:top .18s cubic-bezier(.2,.8,.2,1)}
+.hitpt[data-spin="1"] .dot{top:5px}
+.hitpt[data-spin="-1"] .dot{top:23px}
+.hp-mid .cap{display:flex;align-items:baseline;gap:3px}
+[data-short="1"] .hp{height:44px}
+[data-short="1"] .hp-mid{height:50px;gap:2px}
+[data-short="1"] .hp .sym{font-size:16px;line-height:17px}
+[data-short="1"] .hp .ball{width:32px;height:32px}
+[data-short="1"] .hp .dot{left:12px;top:12px}
+[data-short="1"] .hitpt[data-spin="1"] .dot{top:4px}
+[data-short="1"] .hitpt[data-spin="-1"] .dot{top:20px}
+.hp-mid .cap .sym,[data-short="1"] .hp-mid .cap .sym{font-size:15px;line-height:16px}
+.pwr{flex:0 1 260px;min-height:116px;margin-top:auto;display:flex;flex-direction:column;gap:4px}
+.pcap{flex:none;font-size:12px;line-height:16px;font-weight:600;text-align:center;color:var(--muted);user-select:none;-webkit-user-select:none}
+.power{flex:1 1 0;min-height:96px;max-height:240px;position:relative;border:1px solid #5e6676;border-radius:12px;background:#0e1a15;touch-action:none;overflow:hidden;cursor:ns-resize;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;--tv:208px;--gap:0px;--last:0}
+.power:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.power[aria-disabled="true"]{cursor:default}
+.power>span{position:absolute;pointer-events:none}
+.ptick{left:3px;width:7px;height:2px;background:#5e6676;top:calc(14px + var(--tv) * var(--f))}
+.pglow{left:50%;width:10px;margin-left:-5px;top:15px;height:var(--gap);border-radius:2px;background:linear-gradient(#e0b04a,rgba(224,176,74,.3))}
+.pcue{left:50%;width:10px;margin-left:-5px;top:15px;height:430px;display:flex;flex-direction:column;transform:translateY(var(--gap))}
+.pcue i{display:block;flex:none}
+.c-tip{height:4px;border-radius:2px 2px 0 0;background:#2f78c4}
+.c-fer{height:7px;background:#f3ead7}
+.c-sh{height:150px;background:linear-gradient(90deg,#b8945a 0%,#ead6aa 45%,#c9a46a 100%)}
+.c-jt{height:4px;background:#e0b04a}
+.c-bt{height:265px;background:linear-gradient(90deg,#24180f 0%,#4a3426 50%,#24180f 100%)}
+.pball{left:50%;width:30px;height:30px;margin-left:-15px;top:-15px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff 0%,#f3ead7 42%,#d8cbb0 78%,#b3a483 100%)}
+.plast{left:50%;margin-left:-15px;width:8px;height:2px;background:#f3ead7;top:calc(14px + var(--tv) * var(--last));display:none}
+.power[data-last] .plast{display:block}
+.phint{right:2px;top:30px;bottom:8px;width:16px;display:flex;align-items:center;justify-content:center}
+.phint b{writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;font-size:12px;line-height:14px;font-weight:600;letter-spacing:2px;color:var(--muted)}
+[data-short="1"] .phint{top:22px;bottom:6px}
+[data-short="1"] .phint b{letter-spacing:0}
+.power[data-st="ready"] .phint b{color:#e0b04a}
+.power[data-st="pull"] .phint,.power[data-st="kb"] .phint,.power[data-st="rest"] .phint{display:none}
+.pnum{left:50%;width:40px;height:24px;margin-left:-20px;top:clamp(18px,calc(var(--gap) - 17px),calc(100% - 30px));border-radius:12px;background:#f3ead7;color:#141006;font-size:15px;line-height:24px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;display:none}
+.pnum.is-low{color:#4a4f5a;font-size:13px}
+.power[data-st="pull"] .pnum,.power[data-st="kb"] .pnum{display:block}
+.power[data-st="lock"] .pcue{opacity:.45}
+.power[data-st="ready"] .pcue{animation:cueNudge 1.1s ease-in-out 2}
+.power.is-hit .pcue{transition:transform 90ms cubic-bezier(.6,0,1,.5)}
+.power.is-hit .pglow{transition:height 90ms cubic-bezier(.6,0,1,.5)}
+.power.is-hit .pball{animation:cueHit 320ms ease-out 90ms 1}
+@keyframes cueNudge{0%,100%{transform:translateY(0)}45%{transform:translateY(8px)}}
+@keyframes cueHit{0%{box-shadow:0 0 0 0 rgba(243,234,215,.75)}100%{box-shadow:0 0 0 12px rgba(243,234,215,0)}}
+@media (prefers-reduced-motion:reduce){body:not([data-motion="1"]) .power *,body:not([data-motion="1"]) .hp,body:not([data-motion="1"]) .hp .dot{animation:none!important;transition:none!important}}
 .foot{grid-column:1/3;grid-row:2;height:52px}
 .foot .btn{height:52px}
 #btn-fine-l,#btn-fine-r{width:56px;font-size:12px}
@@ -96,7 +153,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .play{touch-action:none}
 .play canvas.gl{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;border-radius:8px}
 [data-view="3d"] #tbl{display:none}
-#btn-cam{width:100%;height:44px;flex:none;padding:0 2px;font-size:12px;line-height:14px}
 [data-view="3d"] #btn-sound{display:none}
 [data-view="3d"] #btn-sound-map{display:block}
 .note{font-size:12px;line-height:16px;color:var(--muted);margin:4px 0 0}
@@ -133,20 +189,25 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
   <div class="msg" id="msg" aria-live="polite"></div>
   <div class="sr" id="sr-say" aria-live="polite"></div>
   <div class="stage">
-    <div class="play"><svg id="tbl" role="img" aria-label="포켓볼 판. 화면을 끌어서 공을 겨누고, 부르기를 누른 뒤 오른쪽 세기 막대를 아래로 당겼다 놓으면 쳐요. 끌기가 어려우면 판 아래 공 목록에서 공을 고르고, 주 단추로 부른 뒤 치기 단추를 눌러요"></svg><div id="balls" role="group" aria-label="공 목록" hidden></div></div>
+    <div class="play"><svg id="tbl" role="img" aria-label="포켓볼 판. 화면을 끌어서 공을 겨누고, 부르기를 누른 뒤 오른쪽 세기 칸의 큐를 아래로 당겼다 놓으면 쳐요. 끌기가 어려우면 판 아래 공 목록에서 공을 고르고, 주 단추로 부른 뒤 치기 단추를 눌러요"></svg><div id="balls" role="group" aria-label="공 목록" hidden></div></div>
     <div class="row foot">
       <button class="btn" id="btn-fine-l" type="button" aria-label="0.5° 왼쪽으로 돌리기">‹ 0.5°</button>
       <button class="btn" id="btn-fine-r" type="button" aria-label="0.5° 오른쪽으로 돌리기">0.5° ›</button>
       <button class="btn" id="btn-main" type="button">공을 겨눠요</button>
     </div>
     <div class="side">
-      <div class="power" id="power" role="slider" tabindex="0" aria-orientation="vertical" aria-label="세기. 공을 부른 뒤 아래로 당겼다 놓으면 쳐요" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="세기 50"><div class="pfill" id="pfill"></div><div class="pmark">세기</div><div class="plabel" id="plabel">50</div></div>
+      <button class="btn ubtn" id="btn-sound" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"></path><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"></path><path d="M18 7a7 7 0 0 1 0 10"></path></svg><span class="ulab" id="btn-sound-lab">소리 켜기</span></button>
+      <button class="btn ubtn" id="btn-cam" type="button" data-to="top" hidden><svg class="i-top" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2"></rect><circle cx="6" cy="2.5" r="1.4" fill="currentColor"></circle><circle cx="18" cy="2.5" r="1.4" fill="currentColor"></circle><circle cx="6" cy="12" r="1.4" fill="currentColor"></circle><circle cx="18" cy="12" r="1.4" fill="currentColor"></circle><circle cx="6" cy="21.5" r="1.4" fill="currentColor"></circle><circle cx="18" cy="21.5" r="1.4" fill="currentColor"></circle></svg><svg class="i-cue" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="6.5" r="3.5"></circle><path d="M12 12.5v9"></path><path d="M5 20l3-7M19 20l-3-7"></path></svg><span class="ulab" id="btn-cam-lab">위에서</span></button>
+      <div class="hitpt" id="hitpt" role="group" aria-label="스핀: 수구의 칠 곳" data-spin="0">
+        <button class="hp" id="btn-spin-up" type="button" aria-pressed="false" aria-label="밀기, 수구 위쪽, 올림표"><span class="sym">♯</span><span class="lab">밀기</span></button>
+        <button class="hp hp-mid" id="btn-spin-mid" type="button" aria-pressed="true" aria-label="중심, 수구 가운데, 제자리표"><span class="ball" aria-hidden="true"><span class="dot"></span></span><span class="cap"><span class="sym">♮</span><span class="lab">중심</span></span></button>
+        <button class="hp" id="btn-spin-dn" type="button" aria-pressed="false" aria-label="끌기, 수구 아래쪽, 내림표"><span class="sym">♭</span><span class="lab">끌기</span></button>
+      </div>
+      <div class="pwr">
+        <div class="pcap" aria-hidden="true">세기</div>
+        <div class="power" id="power" role="slider" tabindex="0" aria-orientation="vertical" aria-label="세기. 공을 부른 뒤 큐를 아래로 당겼다 놓으면 쳐요" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="세기 50" data-st="rest"><span class="ptick" style="--f:.25"></span><span class="ptick" style="--f:.5"></span><span class="ptick" style="--f:.75"></span><span class="ptick" style="--f:1"></span><span class="pglow"></span><span class="pcue"><i class="c-tip"></i><i class="c-fer"></i><i class="c-sh"></i><i class="c-jt"></i><i class="c-bt"></i></span><span class="pball"></span><span class="plast"></span><span class="phint"><b id="phint">부른 뒤 당겨요</b></span><span class="pnum" id="pnum">50</span></div>
+      </div>
       <button class="srbtn" id="btn-fire" type="button" aria-disabled="true">치기, 세기 50</button>
-      <button class="btn spin" id="btn-spin-up" type="button" aria-pressed="false" aria-label="밀기, 밀어치기 샤프 쪽"><span class="sym">♯</span><span class="lab">밀기</span></button>
-      <button class="btn spin" id="btn-spin-mid" type="button" aria-pressed="true" aria-label="중심, 스핀 없음"><span class="sym">○</span><span class="lab">중심</span></button>
-      <button class="btn spin" id="btn-spin-dn" type="button" aria-pressed="false" aria-label="끌기, 끌어치기 플랫 쪽"><span class="sym">♭</span><span class="lab">끌기</span></button>
-      <button class="btn" id="btn-sound" type="button">소리 켜기</button>
-      <button class="btn" id="btn-cam" type="button" hidden>위에서</button>
     </div>
   </div>
   <div class="selftest" id="selftest" hidden>검사 중</div>
@@ -1945,7 +2006,7 @@ const VIEW3D = (() => {
   const canvas = document.createElement('canvas');
   canvas.className = 'gl';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', '3D 포켓볼 판. 큐 뒤 화면에서는 가로로 끌어 겨누고, 위에서 보기에서는 손가락 쪽을 겨눠요. 공을 누르면 그 공을 골라요. 부르기를 누른 뒤 오른쪽 세기 막대를 아래로 당겼다 놓으면 쳐요. 끌기가 어려우면 판 아래 공 목록에서 공을 고르고, 주 단추로 부른 뒤 치기 단추를 눌러요');
+  canvas.setAttribute('aria-label', '3D 포켓볼 판. 큐 뒤 화면에서는 가로로 끌어 겨누고, 위에서 보기에서는 손가락 쪽을 겨눠요. 공을 누르면 그 공을 골라요. 부르기를 누른 뒤 오른쪽 세기 칸의 큐를 아래로 당겼다 놓으면 쳐요. 끌기가 어려우면 판 아래 공 목록에서 공을 고르고, 주 단추로 부른 뒤 치기 단추를 눌러요');
   host.insertBefore(canvas, host.firstChild);
   let renderer;
   try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { canvas.remove(); throw new Error('WebGL'); }
@@ -2926,7 +2987,7 @@ const VIEW2D = (() => {
       }
       nodes[id] = g;
     }
-    const spinDot = mk('circle', { r: 0.11, fill: '#e0b04a' }, tbl);
+    const spinDot = mk('circle', { r: 0.11, fill: '#2f78c4' }, tbl);
     spinDot.style.display = 'none';
 
     // 첫 화면(v2.1): 3D 인트로와 같은 시간표를 2D에서도 보여 준다(다가가기 0~3.0초, 램프 0.4~2.2초, 큐 1.9~3.0초, 3.4초부터 천천히 흔들림).
@@ -3133,10 +3194,11 @@ function onAudioState() {
 function syncSound() {
   const on = audioRunning();
   const b = $('btn-sound');
-  b.textContent = on ? '소리 끄기' : '소리 켜기';
+  const label = on ? '소리 끄기' : '소리 켜기';
+  $('btn-sound-lab').textContent = label;
   b.setAttribute('aria-pressed', String(on));
   const m = $('btn-sound-map');
-  m.textContent = b.textContent;
+  m.textContent = label;
   m.setAttribute('aria-pressed', String(on));
 }
 function unlock() {
@@ -3155,7 +3217,7 @@ function unlock() {
   syncLounge();
 }
 // 세 가지 손짓으로 잠금을 푼다. 소리 단추(옆 열과 지도 시트의 것)는 click 처리기가 맡는다(두 번 뒤집히지 않도록).
-['click', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, (e) => { if (!(e.target && (e.target.id === 'btn-sound' || e.target.id === 'btn-sound-map'))) unlock(); }, { capture: true, passive: true }));
+['click', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, (e) => { if (!(e.target && e.target.closest && e.target.closest('#btn-sound,#btn-sound-map'))) unlock(); }, { capture: true, passive: true }));
 function tone(midi, when, dur, vel) {
   const c = A.ctx, o = c.createOscillator(), gn = c.createGain();
   o.setPeriodicWave(A.wave);
@@ -3492,7 +3554,10 @@ const S = {
   balls: [], aim: 0, power: 0.5, spin: 0, assist: SAVE.settings.assist, openAll: false,
   shot: null, msg: '', cand: null, pick: null, speed: 1, last: null, lastEnd: null, lastConfirm: null, stageMsg: '',
   stampPop: 0,   /* 도장을 받은 단: 다음에 지도를 그릴 때 「도장」 글이 한 번 커진다 */
+  kbPow: false,    /* v2.2: 키보드로 세기를 바꿨다 → 세기 칸의 큐가 그만큼 물러나 보인다 */
+  lastPower: null, /* v2.2: 지난 샷의 세기(세기 칸의 상아색 눈금). 임무를 시작하면 지운다 */
 };
+let dragPw = null;   /* 세기 칸을 끄는 중: { y0, travel } */
 function setState(next) {
   if (!(FLOWMAP[S.mode] || []).includes(next)) throw new Error('전이 불가: ' + S.mode + ' → ' + next);
   const prev = S.mode;
@@ -3549,8 +3614,8 @@ function nextMission() {
   startMission(id);
 }
 function firstHint(m) {
-  if (m.ask === 'combo') return '왼쪽 줄과 오른쪽 줄 가운데 하나를 겨눠요. 부르기를 누르고 세기 막대로 쳐요.';
-  return '화면을 끌어 공을 겨누고 부르기를 눌러요. 받아들여지면 세기 막대를 당겼다 놓아요.';
+  if (m.ask === 'combo') return '왼쪽 줄과 오른쪽 줄 가운데 하나를 겨눠요. 부르기를 누르고 오른쪽 큐를 당겨 쳐요.';
+  return '화면을 끌어 공을 겨누고 부르기를 눌러요. 받아들여지면 오른쪽 큐를 아래로 당겼다 놓아요.';
 }
 function startMission(id) {
   cancelGroup();
@@ -3563,7 +3628,7 @@ function startMission(id) {
   S.repeat = !!SAVE.records[id];
   S.plan.seen.push(id);
   S.balls = seed.ask === 'combo' ? P.comboLayout(S.model.lines) : P.makeLayout(seed.lay);
-  S.aim = 0; S.power = 0.5; S.spin = 0; S.shot = null; S.lastConfirm = null; S.pick = null;
+  S.aim = 0; S.power = 0.5; S.spin = 0; S.shot = null; S.lastConfirm = null; S.pick = null; S.kbPow = false; S.lastPower = null;
   setMsg(firstHint(S.model));
   updateCand();
   setState('play');
@@ -3666,6 +3731,7 @@ function launch(res, help, shot) {
     help, shot, made: out.ev.made, text: out.ev.text, respot: out.ev.respot, scratch: out.ev.scratch, mode, t0,
     duration: res.duration, music: out.ev.music.map((x) => ({ kind: x.kind, t: x.t, midi: x.midi, name: x.name || null })),
   };
+  markHit();
   setState('rolling');
   scheduleShot(S.shot);
   rv = planReveal(S.shot, out);
@@ -3674,6 +3740,7 @@ function launch(res, help, shot) {
 function fire(angle, power, spin) {
   if (S.mode !== 'play' || !S.fst || !S.fst.call || !cueBall()) return null;
   const shot = { angle: angle == null ? S.aim : angle, power: power == null ? S.power : power, spin: spin == null ? S.spin : spin };
+  S.lastPower = shot.power;
   cancelGroup();
   return launch(P.simulate(S.balls, shot), false, shot);
 }
@@ -3707,6 +3774,7 @@ function finishShot() {
   S.balls = balls;
   S.shot = null;
   S.power = 0.5;
+  S.kbPow = false;
   setMsg(out.ev.text);
   if (S.fst.done) { finishMission(); return; }
   if (S.fst.call) aimAtCall(S.fst.call); else S.pick = null;
@@ -3743,7 +3811,7 @@ function snap() {
   return {
     mode: S.mode, mid: S.mid, model: ti ? TITLE_MODEL : S.model, balls: ti ? TITLE_BALLS[VIEW && VIEW.kind === '3d' ? '3d' : '2d'] : S.balls,
     shot: sh ? { key: sh, res: sh.res, t: shotTime(sh), help: sh.help, stackAfter: sh.out.st.stack } : null,
-    aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
+    aim: S.aim, power: ti ? S.power : viewPower(), spin: S.spin, assist: S.assist,
     called: S.fst ? (S.fst.fix || S.fst.call) : null, fixing: !!(S.fst && S.fst.fix), cand: S.cand, rings: ringIds,
     table: S.model ? S.model.table : null, stack: S.fst ? S.fst.stack : null, combo: !!(S.model && S.model.ask === 'combo'),
     title: ti ? { t: Math.max(0, titleT(performance.now()) - TITLE.cOff), motion: TITLE.motion, stage: TITLE.stage } : null,
@@ -3758,7 +3826,7 @@ function snap() {
 const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500, late: 5 };
 const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null,
   cOff: 0, was3d: false, skipped: false, motion: false, kind: '', paint: '', stage: null, sk: '' };
-const BUILD = 'v2.1';
+const BUILD = 'v2.2';
 const TITLE_MODEL = { title: true };
 // 꼭짓점 1번, 셋째 줄 가운데 8번. dir이 +1이면 줄이 아래(+y)로, −1이면 위로 쌓인다.
 const titleRack = (apexY, dir, cueY) => {
@@ -3893,7 +3961,7 @@ const camBtn = $('btn-cam');
 function syncCamBtn() {
   const on3d = !!VIEW && VIEW.kind === '3d';
   camBtn.hidden = !on3d;
-  if (on3d) { const c = VIEW.cam(); camBtn.textContent = c === 'cue' ? '위에서' : '큐 뒤'; camBtn.setAttribute('aria-label', c === 'cue' ? '위에서 보기로 바꾸기' : '큐 뒤에서 보기로 바꾸기'); }
+  if (on3d) { const c = VIEW.cam(); $('btn-cam-lab').textContent = c === 'cue' ? '위에서' : '큐 뒤'; camBtn.setAttribute('data-to', c === 'cue' ? 'top' : 'cue'); camBtn.setAttribute('aria-label', c === 'cue' ? '위에서 보기로 바꾸기' : '큐 뒤에서 보기로 바꾸기'); }
 }
 function toggleCam() {
   if (!VIEW || VIEW.kind !== '3d') return;
@@ -4082,13 +4150,7 @@ function renderUi() {
     if (lit.has(n)) cls += ' is-lit';
     c.className = cls;
   });
-  [['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).setAttribute('aria-pressed', String(S.spin === v)));
-  const pct = Math.round(S.power * 100);
-  $('pfill').style.height = pct + '%';
-  $('plabel').textContent = String(pct);
-  $('power').setAttribute('aria-valuenow', String(pct));
-  $('power').setAttribute('aria-valuetext', '세기 ' + pct);
-  $('btn-fire').textContent = '치기, 세기 ' + pct;
+  renderPanel();
   ['map', 'intro', 'end'].forEach((k) => { $('sheet-' + k).hidden = S.mode !== k; });
   syncInert();
   syncBalls();
@@ -4210,20 +4272,69 @@ function nudge(deg) {
   if (S.aim > Math.PI) S.aim -= 2 * Math.PI;
   if (S.aim < -Math.PI) S.aim += 2 * Math.PI;
 }
+/* ---------- 샷 패널 B(v2.2): 세기 칸의 큐를 당긴다 ----------
+ * 상태: rest(play가 아님) · lock(부르기 전) · ready(부른 뒤) · kb(키보드로 세기를 바꿈) · pull(끄는 중).
+ * 큐가 움직이는 길이 = 세기 칸 안쪽 높이 − 30(위 수구 반쪽 15, 아래 여유 15). 끝까지 당기는 손가락 거리 = max(그 길이, 140).
+ * 세기 칸이 240px를 넘지 않으므로 큰 화면에서는 손가락과 큐가 1:1로 움직이고 끝까지 208px이다. */
+const PULL_MIN = 140;
+let pwTV = 0;
+function measurePw() { const el = $('power'); pwTV = el && el.clientHeight ? Math.max(40, el.clientHeight - 30) : 0; }
+function panelState() {
+  if (S.mode !== 'play') return 'rest';
+  if (!S.fst || !S.fst.call) return 'lock';
+  if (dragPw) return 'pull';
+  return S.kbPow ? 'kb' : 'ready';
+}
+const dispPower = () => { const st = panelState(); return st === 'pull' || st === 'kb' ? S.power : 0; };
+const viewPower = () => (S.mode === 'play' ? dispPower() : S.power);
+let panelSt = '';
+function renderPanel() {
+  const el = $('power');
+  const st = panelState();
+  if (st !== panelSt || !pwTV) { panelSt = st; measurePw(); }
+  const pct = Math.round(S.power * 100);
+  const low = st === 'pull' && S.power < P.MIN_POWER;
+  el.setAttribute('data-st', st);
+  el.style.setProperty('--tv', pwTV + 'px');
+  el.style.setProperty('--gap', (dispPower() * pwTV).toFixed(1) + 'px');
+  const last = (st === 'ready' || st === 'pull') && S.lastPower != null;
+  if (last) el.style.setProperty('--last', S.lastPower.toFixed(3));
+  el.toggleAttribute('data-last', last);
+  const num = $('pnum');
+  num.textContent = low ? '취소' : String(pct);
+  num.classList.toggle('is-low', low);
+  $('phint').textContent = st === 'lock' ? '부른 뒤 당겨요' : '당겨서 치기';
+  el.setAttribute('aria-valuenow', String(pct));
+  el.setAttribute('aria-valuetext', '세기 ' + pct);
+  $('btn-fire').textContent = '치기, 세기 ' + pct;
+  $('hitpt').setAttribute('data-spin', String(S.spin));
+  [['up', 1], ['mid', 0], ['dn', -1]].forEach(([k, v]) => $('btn-spin-' + k).setAttribute('aria-pressed', String(S.spin === v)));
+}
+let hitTimer = 0;
+function markHit() {
+  const el = $('power');
+  el.classList.remove('is-hit');
+  void el.offsetWidth;
+  el.classList.add('is-hit');
+  clearTimeout(hitTimer);
+  hitTimer = setTimeout(() => el.classList.remove('is-hit'), 450);
+}
 const pw = $('power');
-let dragPw = null;
 pw.addEventListener('pointerdown', (e) => {
+  e.preventDefault();   /* 마우스로 끌 때 글자 고르기·끌어 놓기가 시작되면 브라우저가 pointercancel을 보내 샷이 취소된다 */
   if (S.mode !== 'play' || !S.fst || !S.fst.call) { if (S.mode === 'play') setMsg('먼저 공을 겨누고 부르기를 눌러요.'); return; }
-  dragPw = { y0: e.clientY, h: pw.getBoundingClientRect().height };
+  measurePw();
+  dragPw = { y0: e.clientY, travel: Math.max(pwTV, PULL_MIN) };
+  S.kbPow = false;
   try { pw.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
   setPower(0);
 });
-pw.addEventListener('pointermove', (e) => { if (dragPw) setPower((e.clientY - dragPw.y0) / (dragPw.h * 0.8)); });
+pw.addEventListener('pointermove', (e) => { if (dragPw) setPower((e.clientY - dragPw.y0) / dragPw.travel); });
 const endPw = (cancel) => () => {
   if (!dragPw) return;
   dragPw = null;
   if (!cancel && S.power >= P.MIN_POWER) requestFire();
-  else { setPower(0.5); if (!cancel) setMsg('세기가 약해서 치지 않았어요. 세기 막대를 더 아래로 당겼다 놓아요.'); }
+  else { setPower(0.5); if (!cancel) setMsg('세기가 약해서 치지 않았어요. 큐를 더 아래로 당겼다 놓아요.'); }
 };
 pw.addEventListener('pointerup', endPw(false));
 pw.addEventListener('pointercancel', endPw(true));
@@ -4233,7 +4344,7 @@ $('btn-fine-l').addEventListener('click', () => nudge(-0.5));
 $('btn-fine-r').addEventListener('click', () => nudge(0.5));
 $('btn-main').addEventListener('click', () => {
   const ms = pressMain();
-  if (ms && !ms.go) say(ms.kind === 'called' ? '이미 불렀어요. 세기 막대나 치기 단추로 쳐요.' : '먼저 공 목록에서 ' + (S.model && S.model.ask === 'combo' ? '줄' : '공') + '을 골라요.');
+  if (ms && !ms.go) say(ms.kind === 'called' ? '이미 불렀어요. 오른쪽 큐를 당기거나 치기 단추로 쳐요.' : '먼저 공 목록에서 ' + (S.model && S.model.ask === 'combo' ? '줄' : '공') + '을 골라요.');
 });
 $('btn-fire').addEventListener('click', () => {
   if (S.mode !== 'play') return;
@@ -4286,10 +4397,10 @@ window.addEventListener('keydown', (e) => {
   switch (e.key) {
     case 'ArrowLeft': nudge(e.shiftKey ? -3 : -0.5); break;
     case 'ArrowRight': nudge(e.shiftKey ? 3 : 0.5); break;
-    case 'ArrowUp': if (S.mode === 'play') setPower(S.power + 0.05); break;
-    case 'ArrowDown': if (S.mode === 'play') setPower(S.power - 0.05); break;
-    case 'PageUp': if (S.mode === 'play') setPower(S.power + 0.2); break;
-    case 'PageDown': if (S.mode === 'play') setPower(S.power - 0.2); break;
+    case 'ArrowUp': if (S.mode === 'play') { S.kbPow = true; setPower(S.power + 0.05); } break;
+    case 'ArrowDown': if (S.mode === 'play') { S.kbPow = true; setPower(S.power - 0.05); } break;
+    case 'PageUp': if (S.mode === 'play') { S.kbPow = true; setPower(S.power + 0.2); } break;
+    case 'PageDown': if (S.mode === 'play') { S.kbPow = true; setPower(S.power - 0.2); } break;
     case 'Enter': pressMain(); break;
     case ' ': requestFire(); break;
     case 'z': setSpin(1); break;
@@ -4305,10 +4416,15 @@ window.addEventListener('keydown', (e) => {
 
 /* ---------- 압축 배치(D23): 판이 놓이는 칸(.play)이 338px보다 작으면 data-compact="1" ---------- */
 const COMPACT_H = 338;
+const SHORT_H = 420;
 function fitCompact() {
   const b = document.body;
   b.removeAttribute('data-compact');
   if (document.querySelector('.play').getBoundingClientRect().height < COMPACT_H) b.setAttribute('data-compact', '1');
+  // v2.2: 오른쪽 열이 420px보다 짧으면 스핀을 줄인다(44·50·44). 열과 판은 같은 줄이라 높이가 같다.
+  if (document.querySelector('.play').getBoundingClientRect().height < SHORT_H) b.setAttribute('data-short', '1'); else b.removeAttribute('data-short');
+  measurePw();
+  if (S.mode === 'play') renderPanel();
 }
 window.addEventListener('resize', fitCompact);
 window.addEventListener('orientationchange', fitCompact);
