@@ -17,14 +17,14 @@ const norm = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[ \t
 const blocks = [...text.replace(/\r\n?/g, '\n').matchAll(/<script>\n?([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const engine = blocks.slice(0, 7);
 const rest = blocks.slice(7);
-const kindOf = (b) => (/^\/\* 텐션포켓볼 3D 화면 \(VIEW3D\)/.test(b) ? 'VIEW3D' : /^\/\* 텐션포켓볼 2D 화면 \(VIEW2D\)/.test(b) ? 'VIEW2D' : /function snap\(\)/.test(b) ? 'APP_CORE' : /const tbl = \$\('tbl'\);/.test(b) ? 'APP' : '?');
+const kindOf = (b) => (/^\/\* 텐션포켓볼 3D 화면 \(VIEW3D\)/.test(b) ? 'VIEW3D' : /^\/\* 텐션포켓볼 2D 화면 \(VIEW2D\)/.test(b) ? 'VIEW2D' : /^\/\* 텐션포켓볼 룰북 \(RULEBOOK\)/.test(b) ? 'RULEBOOK' : /function snap\(\)/.test(b) ? 'APP_CORE' : /const tbl = \$\('tbl'\);/.test(b) ? 'APP' : '?');
 const kinds = rest.map(kindOf);
 const app = rest[rest.length - 1] || '';
 if (engine.length < 7) errors.push('스크립트 칸이 ' + blocks.length + '개다');
 const engineSame = engine.length === 7 && sha(engine.join('\n')) === ENGINE;
 if (engine.length === 7 && !engineSame) errors.push('엔진 일곱 칸이 v1.0과 다르다(엔진은 고치지 않는다)');
 const order = kinds.join(' ');
-const okOrders = ['APP', 'VIEW2D APP', 'VIEW2D APP_CORE', 'VIEW3D VIEW2D APP_CORE'];
+const okOrders = ['APP', 'VIEW2D APP', 'VIEW2D APP_CORE', 'VIEW3D VIEW2D APP_CORE', 'VIEW3D VIEW2D RULEBOOK APP_CORE'];
 if (!okOrders.includes(order)) errors.push('엔진 뒤 칸의 차례가 「' + order + '」다(' + okOrders.join(' / ') + ' 가운데 하나여야 한다)');
 // 엔진 모듈을 페이지와 같은 차례로 한 맥락에 올리고 검사를 돌린다. 나머지 칸은 문법만 본다.
 const ctx = vm.createContext({ console: { log() {}, warn() {}, error() {} }, Math, JSON, Date, Array, Object, Set, Map, Number, String, Boolean, RegExp, Error, Float32Array, Uint8Array, Infinity, NaN, isFinite, parseInt, parseFloat });
@@ -33,6 +33,28 @@ rest.forEach((b, i) => { try { new vm.Script(b, { filename: kinds[i] }); } catch
 let th = null, fl = null;
 try { th = vm.runInContext('runTheoryTests(TP)', ctx); } catch (e) { errors.push('이론 검사를 못 돌렸다: ' + e.message); }
 try { fl = vm.runInContext('runFlowTests(TP, SEEDS, FLOW, PHYS, STORE)', ctx); } catch (e) { errors.push('흐름 검사를 못 돌렸다: ' + e.message); }
+// 룰북(v2.3): 엔진 뒤에 올려 글과 그림을 만들어 본다(DOM 없이). 글 규칙: 판정 말, 이모지, 바깥 주소, 겹친 번호가 없어야 하고 삽화마다 설명 글이 있어야 한다.
+const rbIdx = kinds.indexOf('RULEBOOK');
+let rb = null;
+if (rbIdx >= 0) {
+  try {
+    vm.runInContext(rest[rbIdx], ctx, { filename: 'RULEBOOK' });
+    const colors = (app.match(/^const COLORS = (\{[^}]*\});/m) || [])[1];
+    if (!colors) throw new Error('APP 칸에서 COLORS를 못 찾았다');
+    ctx.__rbenv = vm.runInContext('({ TP, FLOW, SEEDS, PHYS, COLORS: ' + colors + ' })', ctx);
+    rb = vm.runInContext('RULEBOOK.html(__rbenv)', ctx);
+  } catch (e) { errors.push('룰북을 만들지 못했다: ' + e.message); }
+}
+if (rb) {
+  const plain = (rb.html + rb.nav).replace(/<[^>]+>/g, ' ');
+  const bad = plain.match(/정답|오답|틀렸/g);
+  if (bad) errors.push('룰북 글에 판정 말이 있다: ' + bad.join(' '));
+  const figIds = (rb.html.match(/<figure class="rbfig" id="rb-[a-z0-9-]+"/g) || []);
+  if (new Set(figIds).size !== figIds.length || figIds.length !== rb.figs.length) errors.push('룰북 삽화 번호가 겹치거나 기록과 다르다(' + figIds.length + '/' + rb.figs.length + ')');
+  if ((rb.html.match(/<figcaption>/g) || []).length !== figIds.length) errors.push('룰북 삽화마다 설명 글(figcaption)이 하나씩 있어야 한다');
+  if (/<script|javascript:|\son[a-z]+=|https?:\/\/(?!www\.w3\.org\/2000\/svg)/.test(rb.html)) errors.push('룰북 글에 스크립트나 바깥 주소가 있다');
+  if (rb.figs.some((f) => !f.beside)) errors.push('룰북 삽화 가운데 바로 앞 문장이 없는 것이 있다: ' + rb.figs.filter((f) => !f.beside).map((f) => f.id).join(' '));
+}
 if (th && th.pass !== th.total) errors.push('이론 검사 실패 ' + (th.total - th.pass) + '개');
 if (fl && fl.pass !== fl.total) errors.push('흐름 검사 실패 ' + (fl.total - fl.pass) + '개');
 // 파일 규칙
@@ -48,10 +70,10 @@ if (emoji) errors.push('이모지 ' + emoji + '개');
 if (kinds.includes('APP_CORE') && /\btbl\b/.test(app)) errors.push('APP_CORE가 SVG 판(tbl)을 직접 만진다(판 그림은 VIEW2D의 일이다)');
 if (kinds.includes('VIEW3D') && !kinds.includes('VIEW2D')) errors.push('VIEW3D만 있고 VIEW2D가 없다');
 // 단계
-const stage = order === 'APP' ? 'S0' : order === 'VIEW2D APP' ? 'S1' : order === 'VIEW2D APP_CORE' ? 'S2' : order === 'VIEW3D VIEW2D APP_CORE' ? (threeTag && wired ? 'S4' : 'S3') : '?';
+const stage = order === 'APP' ? 'S0' : order === 'VIEW2D APP' ? 'S1' : order === 'VIEW2D APP_CORE' ? 'S2' : order === 'VIEW3D VIEW2D APP_CORE' || order === 'VIEW3D VIEW2D RULEBOOK APP_CORE' ? (threeTag && wired ? 'S4' : 'S3') : '?';
 const h = sha(text);
 const line = ['3D 단계 점검', '단계 ' + stage, '칸 ' + blocks.length + '(엔진 7' + (kinds.length ? ' · ' + kinds.join(' · ') : '') + ')', '엔진 ' + (engineSame ? 'v1.0과 같음' : '다름'),
-  '이론 ' + (th ? th.pass + '/' + th.total : '—'), '흐름 ' + (fl ? fl.pass + '/' + fl.total : '—'), '외부 주소 ' + urls.length, '오류 ' + errors.length,
+  '이론 ' + (th ? th.pass + '/' + th.total : '—'), '흐름 ' + (fl ? fl.pass + '/' + fl.total : '—'), '외부 주소 ' + urls.length, '룰북 ' + (rb ? '장 ' + rb.ids.length + ' · 삽화 ' + rb.figs.length : '—'), '오류 ' + errors.length,
   '지문 ' + sha(norm).slice(0, 12), 'sha256 ' + h.slice(0, 12) + (h === GOLDEN ? '(골든과 같음)' : '')].join(' · ');
 console.log(line);
 errors.forEach((e) => console.log('  오류: ' + e));

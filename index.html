@@ -176,6 +176,59 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 [data-title="1"] .top,[data-title="1"] #ladder,[data-title="1"] #msg,[data-title="1"] #selftest,[data-title="1"] .side,[data-title="1"] .foot,[data-title="1"] .sheet{display:none}
 [data-title="1"] .play{grid-column:1/3;grid-row:1/3}
 @media (prefers-reduced-motion:reduce){body:not([data-motion="1"]) .tbox,body:not([data-motion="1"]) .veil{transition:none}}
+/* 룰북(v2.3): 위쪽 줄의 룰북 단추, 지도 화면의 룰북 단추, 책 화면 */
+#btn-rule{width:44px;flex:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;line-height:14px;font-weight:700;white-space:nowrap}
+#btn-rule svg{width:18px;height:18px;flex:none}
+#btn-rule>*{pointer-events:none}
+.shead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.shead h2{min-width:0}
+.rbopen{flex:none;height:44px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;white-space:nowrap}
+.rbopen svg{width:18px;height:18px;flex:none}
+.rbopen>*{pointer-events:none}
+#sheet-intro .rbopen{width:100%;justify-content:center;flex:none}
+/* 위쪽 줄 카드: 룰북 단추가 들어가 카드가 좁아져 질문이 두 줄이 되는 임무가 생긴다. 두 줄(34px)과 단·진행 줄(15px)이 한 칸(위아래 여백 0이면 50px)에 들어가게 하고,
+   압축 배치(44px)에서도 넘치면 단·진행 줄을 눈에서만 감춘다(화면 읽기에는 남는다) */
+.card{padding:0 8px}
+.card[data-tight="1"] .cmeta{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);border:0;white-space:nowrap}
+/* 지도 시트: 단 단추 일곱 개와 설정 단추가 시트보다 길면(가로 화면, 긴 안내 글, 룰북 줄이 더해진 좁은 폰) 겹치지 않고 시트가 위아래로 움직인다 */
+#sheet-map{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#sheet-map .grow{flex:1 0 auto}
+/* 책 화면은 게임 위에 한 겹 더 얹는다(상태가 아니라 겹침이다) */
+.sheet.rb{z-index:7;padding:0;gap:0;background:#0e1015}
+.rbhead{display:flex;align-items:center;gap:8px;flex:none;padding:calc(8px + env(safe-area-inset-top)) 12px 6px}
+.rbhead h2{flex:1 1 auto;min-width:0;margin:0;font-size:17px;line-height:24px}
+.rbhead .btn{flex:none;height:44px;padding:0 16px;font-size:14px;font-weight:700}
+.rbnav{display:flex;gap:6px;flex:none;overflow-x:auto;overflow-y:hidden;padding:2px 12px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.rbnav::-webkit-scrollbar{display:none}
+.rbchip{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:22px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px;font-weight:600;line-height:16px;white-space:nowrap;word-break:keep-all;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.rbchip:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.rbchip .rbcn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;border-radius:11px;background:#10141b;border:1px solid var(--cline);color:var(--muted);font-size:12px;font-weight:800;line-height:1}
+.rbchip[aria-current="true"]{border-color:var(--brass);background:#2e3646;color:#fff}
+.rbchip[aria-current="true"] .rbcn{background:var(--brass);border-color:var(--brass);color:#1a1204}
+.rbscroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:2px 12px calc(28px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.rbscroll:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+.rbch{padding:18px 0 20px;border-top:1px solid var(--line)}
+.rbch:first-child{border-top:0}
+.rbch h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:20px;line-height:27px;font-weight:800;word-break:keep-all}
+.rbch h3 .rbcn{flex:none;padding:0 9px;border-radius:13px;background:var(--brass);color:#1a1204;font-size:13px;line-height:26px;font-weight:800}
+.rbch h4{margin:20px 0 2px;font-size:16px;line-height:23px;font-weight:800;color:var(--brass);word-break:keep-all}
+.rb .rblead{margin:0 0 8px;font-size:15px;line-height:24px;font-weight:700;color:var(--text);word-break:keep-all}
+.rb .rbp,.rb .rbul,.rb .rbol{margin:10px 0;font-size:15px;line-height:26px;word-break:keep-all;overflow-wrap:break-word}
+.rb .rbp b,.rb .rbol b,.rb .rbul b{color:#fff}
+.rbul,.rbol{padding:0;list-style:none}
+.rbul li{position:relative;margin:6px 0;padding-left:16px}
+.rbul li::before{content:"";position:absolute;left:3px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--brass)}
+.rbol{counter-reset:rbo}
+.rbol li{counter-increment:rbo;position:relative;margin:8px 0;padding-left:34px;min-height:26px}
+.rbol li::before{content:counter(rbo);position:absolute;left:0;top:2px;width:22px;height:22px;border-radius:50%;background:var(--brass);color:#1a1204;font-size:13px;line-height:22px;font-weight:800;text-align:center}
+.rb .rbnote{margin:12px 0;padding:8px 12px;border-left:3px solid var(--brass);border-radius:0 8px 8px 0;background:#161a22;font-size:14px;line-height:22px;color:var(--muted);word-break:keep-all}
+.rbfig{margin:12px 0;padding:8px 6px 8px;border:1px solid var(--line);border-radius:12px;background:#12161d}
+.rbfig svg{display:block;width:100%;max-width:420px;height:auto;margin:0 auto;overflow:visible}
+.rbfig figcaption{margin:8px 4px 0;font-size:13.5px;line-height:21px;color:var(--muted);word-break:keep-all}
+.rbctl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 2px 0}
+.rbtog{min-width:44px;min-height:44px;padding:0 12px;font-size:13px;font-weight:700}
+.rbstatus{margin:8px 4px 0;padding:6px 10px;border-radius:8px;background:#0e1015;font-size:13.5px;line-height:21px;color:var(--text);word-break:keep-all}
+@media (prefers-reduced-motion:reduce){.rbscroll{scroll-behavior:auto}}
 </style>
 <script id="three-js" async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -184,6 +237,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
   <div class="top">
     <button class="btn" id="btn-map" type="button" aria-label="지도, 단 고르기">지도</button>
     <div class="card" id="card"><div class="cmeta" id="cmeta"></div><div class="cq" id="cq"></div></div>
+    <button class="btn" id="btn-rule" type="button" aria-haspopup="dialog" aria-label="룰북, 게임 설명서 열기"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c3-1.4 6.2-1.2 9 .7 2.8-1.9 6-2.1 9-.7v13c-3-1.4-6.2-1.2-9 .7-2.8-1.9-6-2.1-9-.7z"></path><path d="M12 6.2v13"></path></svg><span>룰북</span></button>
   </div>
   <div class="ladder" id="ladder" role="img" aria-label="공 번호 1부터 15까지"></div>
   <div class="msg" id="msg" aria-live="polite"></div>
@@ -212,7 +266,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
   </div>
   <div class="selftest" id="selftest" hidden>검사 중</div>
   <div class="sheet" id="sheet-map" role="dialog" aria-modal="true" aria-labelledby="map-title" aria-describedby="stage-msg" hidden>
-    <h2 id="map-title">단 고르기</h2>
+    <div class="shead"><h2 id="map-title">단 고르기</h2><button class="btn rbopen" id="btn-rule-map" type="button" aria-haspopup="dialog" aria-label="룰북 열기"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c3-1.4 6.2-1.2 9 .7 2.8-1.9 6-2.1 9-.7v13c-3-1.4-6.2-1.2-9 .7-2.8-1.9-6-2.1-9-.7z"></path><path d="M12 6.2v13"></path></svg><span>룰북</span></button></div>
     <div class="grow" id="stages"></div>
     <div class="wipe" id="wipe-ask" hidden>
       <p>기록을 모두 지울까요?</p>
@@ -236,6 +290,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
   <div class="sheet" id="sheet-intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" aria-describedby="intro-lines" hidden>
     <h2 id="intro-title"></h2>
     <div class="grow" id="intro-lines"></div>
+    <button class="btn rbopen" id="btn-rule-intro" type="button" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c3-1.4 6.2-1.2 9 .7 2.8-1.9 6-2.1 9-.7v13c-3-1.4-6.2-1.2-9 .7-2.8-1.9-6-2.1-9-.7z"></path><path d="M12 6.2v13"></path></svg><span>룰북에서 이 단 보기</span></button>
     <button class="btn go" id="btn-start" type="button">시작</button>
   </div>
   <div class="sheet end" id="sheet-end" role="dialog" aria-labelledby="end-title" aria-describedby="msg end-theory end-hand" hidden>
@@ -245,6 +300,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
     <div class="endline" id="end-hand"></div>
     <div class="grow"></div>
     <button class="btn go" id="btn-next" type="button">다음</button>
+  </div>
+  <div class="sheet rb" id="rulebook" role="dialog" aria-modal="true" aria-labelledby="rb-title" hidden>
+    <div class="rbhead"><h2 id="rb-title">룰북</h2><button class="btn" id="btn-rb-close" type="button">닫기</button></div>
+    <nav class="rbnav" id="rbnav" aria-label="장 이동"></nav>
+    <div class="rbscroll" id="rbscroll" role="region" tabindex="0" aria-label="룰북 본문"><div id="rbbody"></div></div>
   </div>
   <div class="title" id="title" role="dialog" aria-modal="true" aria-labelledby="title-name" aria-describedby="title-line">
     <div class="veil" id="veil"></div>
@@ -3146,6 +3206,1445 @@ const VIEW2D = (() => {
 })();
 </script>
 <script>
+/* 텐션포켓볼 룰북 (RULEBOOK) — 규칙 설명서의 글과 삽화를 만든다.
+ * 화면 층이다. 엔진(TP·FLOW·SEEDS·PHYS)을 읽기만 하고 게임 상태·소리·저장을 건드리지 않는다.
+ * 이론 표를 손으로 적지 않는다: 음 이름·역할·어보이드·스핀 결과·안내 글은 모두 엔진이 계산한 값을 쓴다.
+ * 접점: html(env) → { nav, html, figs }(DOM 없이 글자만 만든다), mount(host, navHost, env) → 글을 넣고 눌러 보는 삽화의 단추를 잇는다.
+ * env = { TP, FLOW, SEEDS, PHYS, COLORS }. 삽화는 모두 인라인 SVG이고 이모지·그림 파일·바깥 주소가 없다.
+ */
+const RULEBOOK = (() => {
+  'use strict';
+  const VBW = 280;   // 삽화의 폭(사용자 단위). 가장 좁은 폰(320px)에서 1배 이상으로 그려져서 12.5 단위 글자가 12px 밑으로 내려가지 않는다
+  const MINFS = 12.5;
+  const K = {
+    bg: '#151922', ink: '#eceff4', mut: '#b4bcc9', rule: '#7d8798', soft: '#2d3441',
+    tone: '#4cc9a7', toneInk: '#06241c', toneLit: '#b9f6e4', tens: '#9db4ff', tensInk: '#10193d', tensLit: '#dfe7ff', avoid: '#ff9b73',
+    brass: '#e0b04a', brassInk: '#1a1204', panel: '#232834', panelDk: '#171b23', btnLine: '#5e6676',
+    felt: '#0f6d4c', feltDk: '#0b5a3f', wood: '#5a3820', woodLn: '#b08a5a', pocket: '#04060a',
+    ivory: '#f3ead7', ball0: '#f4f4ee', tip: '#2f78c4', spin: '#6aa8ec', chalk: '#6aa8ec',
+  };
+  let E = null;   // { TP, FLOW, SEEDS, PHYS, COLORS }
+
+  /* ---------- 글자·그림 조각을 만드는 작은 함수들 ---------- */
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const f1 = (n) => Math.round(n * 10) / 10;
+  const attrs = (a) => Object.keys(a || {}).map((k) => (a[k] === undefined || a[k] === null || a[k] === false ? '' : ' ' + k + '="' + esc(a[k]) + '"')).join('');
+  const el = (tag, a, inner) => '<' + tag + attrs(a) + (inner === undefined ? '/>' : '>' + inner + '</' + tag + '>');
+  const rect = (x, y, w, h, a) => el('rect', Object.assign({ x: f1(x), y: f1(y), width: f1(w), height: f1(h) }, a));
+  const circ = (cx, cy, r, a) => el('circle', Object.assign({ cx: f1(cx), cy: f1(cy), r: f1(r) }, a));
+  const line = (x1, y1, x2, y2, a) => el('line', Object.assign({ x1: f1(x1), y1: f1(y1), x2: f1(x2), y2: f1(y2), stroke: K.mut, 'stroke-width': 1.5, 'stroke-linecap': 'round' }, a));
+  const path = (d, a) => el('path', Object.assign({ d }, a));
+  const grp = (inner, a) => el('g', a, inner);
+  // 글자: s는 12.5 아래로 내려가지 않는다. 기준선은 가운데(dominant-baseline), a는 start·middle·end
+  const txt = (x, y, str, o) => {
+    o = o || {};
+    return el('text', { x: f1(x), y: f1(y), 'font-size': Math.max(MINFS, o.s || 13), 'font-weight': o.w || 600, fill: o.f || K.ink, 'text-anchor': o.a || 'start', 'dominant-baseline': 'central', 'text-decoration': o.u, 'data-dim': o.dim ? '1' : undefined }, esc(str));
+  };
+  // 글자 폭 어림(한글 1em, 숫자·대문자 0.62em, 그 밖의 라틴 0.55em). 상자 크기를 정할 때만 쓴다
+  const tw = (str, size) => {
+    let w = 0;
+    for (const ch of String(str)) {
+      const c = ch.codePointAt(0);
+      w += c >= 0x1100 && c <= 0xd7ff ? 1 : c >= 0xff00 ? 1 : c < 0x80 ? (/[A-Z0-9]/.test(ch) ? 0.62 : /[ilI.,:;'|! ]/.test(ch) ? 0.32 : /[mwMW]/.test(ch) ? 0.85 : 0.55) : 0.7;
+    }
+    return w * Math.max(MINFS, size || 13);
+  };
+  const arrow = (x1, y1, x2, y2, o) => {
+    o = o || {};
+    const col = o.c || K.mut, w = o.w || 1.6, hs = o.h || 7;
+    const a = Math.atan2(y2 - y1, x2 - x1), bx = x2 - Math.cos(a) * hs, by = y2 - Math.sin(a) * hs;
+    const px = -Math.sin(a) * hs * 0.55, py = Math.cos(a) * hs * 0.55;
+    return line(x1, y1, bx, by, { stroke: col, 'stroke-width': w, 'stroke-dasharray': o.dash }) + path('M' + f1(x2) + ' ' + f1(y2) + 'L' + f1(bx + px) + ' ' + f1(by + py) + 'L' + f1(bx - px) + ' ' + f1(by - py) + 'Z', { fill: col });
+  };
+  // 번호표(설명용 숫자 원): 순서나 짝을 가리킬 때만 쓴다
+  const tag = (x, y, n) => circ(x, y, 10, { fill: K.brass }) + txt(x, y + 0.5, String(n), { s: 13, w: 800, a: 'middle', f: K.brassInk });
+  // 단추 그림(게임의 .btn과 같은 꼴)
+  const btn = (x, y, w, h, label, o) => {
+    o = o || {};
+    const fill = o.go ? K.brass : o.fill || K.panel, ink = o.go ? K.brassInk : o.ink || K.ink;
+    return rect(x, y, w, h, { rx: 9, fill, stroke: o.go ? K.brass : o.line || K.btnLine, 'stroke-width': 1.2, 'stroke-dasharray': o.dash })
+      + (label ? txt(x + w / 2, y + h / 2 + 0.5, label, { s: o.s || 13, w: o.w || 700, a: 'middle', f: ink, dim: o.dim }) : '');
+  };
+  const pill = (x, y, w, h, fill, stroke) => rect(x, y, w, h, { rx: h / 2, fill, stroke, 'stroke-width': stroke ? 1.2 : undefined });
+
+  /* ---------- 공: 게임 판의 그림과 같은 색·줄무늬. 0은 수구 ---------- */
+  const NUMDARK = { 1: true, 5: true };
+  function ball(cx, cy, n, r, noText) {
+    r = r || 13;
+    const ck = n === 0 ? 0 : E.TP.colorKey(n);
+    const col = n === 0 ? K.ball0 : E.COLORS[ck];
+    let s;
+    if (n <= 8) s = circ(cx, cy, r, { fill: col });
+    else {
+      const h = 0.68 * r, w = Math.sqrt(r * r - h * h);
+      s = circ(cx, cy, r, { fill: K.ball0 })
+        + path('M' + f1(cx - w) + ' ' + f1(cy - h) + 'L' + f1(cx + w) + ' ' + f1(cy - h) + 'A' + r + ' ' + r + ' 0 0 1 ' + f1(cx + w) + ' ' + f1(cy + h) + 'L' + f1(cx - w) + ' ' + f1(cy + h) + 'A' + r + ' ' + r + ' 0 0 1 ' + f1(cx - w) + ' ' + f1(cy - h) + 'Z', { fill: col });
+    }
+    s += el('ellipse', { cx: f1(cx - r * 0.32), cy: f1(cy - r * 0.4), rx: f1(r * 0.3), ry: f1(r * 0.17), fill: '#ffffff', 'fill-opacity': 0.26 });
+    s += circ(cx, cy, r, { fill: 'none', stroke: K.ball0, 'stroke-opacity': 0.85, 'stroke-width': 1.2 });
+    if (n > 0 && !noText) s += txt(cx, cy + 0.5, String(n), { s: n > 9 ? 12.5 : 13.5, w: 800, a: 'middle', f: NUMDARK[ck] ? '#1a1204' : '#ffffff' });
+    return grp(s);
+  }
+  // 공에 두르는 표시: pick(흰 실선), call(연한 황동 점선), focus(황동 실선)
+  const ring = (cx, cy, kind, r) => {
+    r = (r || 13) + 3.5;
+    if (kind === 'call') return circ(cx, cy, r, { fill: 'none', stroke: '#f2d58a', 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+    if (kind === 'focus') return circ(cx, cy, r, { fill: 'none', stroke: K.brass, 'stroke-width': 2 });
+    return circ(cx, cy, r, { fill: 'none', stroke: '#ffffff', 'stroke-width': 1.6 });
+  };
+
+  /* ---------- 사다리 칸(게임의 .cell과 같은 꼴) ---------- */
+  // st: on(기본) off(이번 임무에 없는 공) tone(넣은 화음 음) tens(넣은 텐션) call(부른 공) lit(소리로 공개되는 중) avoid(설명용: 게임 사다리에는 없는 표시)
+  function cell(x, y, w, h, label, st) {
+    st = st || 'on';
+    let fill = 'none', stroke = K.rule, ink = K.mut, extra = '', dash, tdec, sw = 1.2;
+    if (st === 'tone') { fill = K.tone; stroke = K.tone; ink = K.toneInk; }
+    else if (st === 'tens') { fill = K.tens; stroke = K.tens; ink = K.tensInk; extra = rect(x + 1.5, y + 1.5, w - 3, Math.min(4, h / 4), { fill: K.tensInk, rx: 1 }); }
+    else if (st === 'lit') { fill = K.toneLit; stroke = '#ffffff'; ink = K.toneInk; }
+    else if (st === 'avoid') { stroke = K.avoid; ink = K.avoid; dash = '3 2'; tdec = 'line-through'; }
+    else if (st === 'call') ink = K.ink;
+    let s = rect(x, y, w, h, { rx: 5, fill, stroke, 'stroke-width': sw, 'stroke-dasharray': dash }) + extra;
+    if (st === 'call') s += rect(x + 1, y + 1, w - 2, h - 2, { rx: 4, fill: 'none', stroke: K.brass, 'stroke-width': 2 });
+    s += txt(x + w / 2, y + h / 2 + (st === 'tens' ? 2 : 0.5), String(label), { s: 12.5, w: 700, a: 'middle', f: ink, u: tdec, dim: st === 'off' });
+    return st === 'off' ? grp(s, { opacity: 0.4 }) : grp(s);
+  }
+
+  /* ---------- 건반: 흰 건반은 C D E F G A B 차례, 검은 건반은 이웃 흰 건반이 온음 떨어진 곳 ---------- */
+  const LET = 'CDEFGAB', LET_PC = [0, 2, 4, 5, 7, 9, 11];
+  // startLetter(0=C)에서 count개의 흰 건반. hi[pc] = { fill, ink, mark }로 칠한다. 반환 { s, cx(i)=i번째 흰 건반 가운데, bx(i)=i번째와 i+1번째 사이 }
+  function piano(x0, y0, wk, hk, startLetter, count, hi) {
+    hi = hi || {};
+    let s = '', blacks = '';
+    const white = [];
+    for (let i = 0; i < count; i++) { const li = (startLetter + i) % 7; white.push({ i, li, pc: LET_PC[li], name: LET[li] }); }
+    white.forEach((w) => {
+      const h = hi[w.pc];
+      s += rect(x0 + w.i * wk, y0, wk, hk, { fill: h && h.fill ? h.fill : '#e9e6dc', stroke: '#2a2e38', 'stroke-width': 1 });
+    });
+    white.forEach((w, i) => {
+      const nx = white[i + 1];
+      if (!nx) return;
+      const bpc = (w.pc + 1) % 12;
+      if (LET_PC[nx.li] - w.pc === 2) {
+        const h = hi[bpc];
+        blacks += rect(x0 + (i + 1) * wk - wk * 0.3, y0, wk * 0.6, hk * 0.6, { rx: 2, fill: h && h.fill ? h.fill : '#1b1f29', stroke: h && h.fill ? '#2a2e38' : '#7d8798', 'stroke-width': 1 });
+      }
+    });
+    return { s: s + blacks, cx: (i) => x0 + i * wk + wk / 2, bx: (i) => x0 + (i + 1) * wk, white };
+  }
+
+  /* ---------- 판(위에서 본 그림): 게임의 PHYS 치수 그대로 줄인다 ---------- */
+  function miniTable(x0, y0, u) {
+    const P = E.PHYS, pad = P.PAD * u;
+    const X = (px) => f1(x0 + pad + px * u), Y = (py) => f1(y0 + pad + py * u);
+    let s = rect(x0, y0, P.W * u + 2 * pad, P.H * u + 2 * pad, { rx: 0.55 * u, fill: K.wood, stroke: K.woodLn, 'stroke-width': 1.2 });
+    s += rect(x0 + pad, y0 + pad, P.W * u, P.H * u, { fill: K.felt });
+    P.POCKETS.forEach((p, i) => { s += circ(X(p[0]), Y(p[1]), (P.P_RAD[i] * 0.85) * u, { fill: K.pocket }); });
+    return { s, X, Y, w: P.W * u + 2 * pad, h: P.H * u + 2 * pad, r: P.R * u };
+  }
+  // 큐(위에서 본 그림): (x, y)는 팁, angDeg는 팁에서 뒤로 뻗는 방향(0=오른쪽, 90=아래), len은 길이
+  function cueStick(x, y, angDeg, len) {
+    const seg = [[4, '#2f78c4'], [6, '#f3ead7'], [len * 0.52, '#d9b27a'], [4, '#e0b04a'], [len * 0.48 - 14, '#4a3426']];
+    let at = 0, s = '';
+    seg.forEach(([l, col]) => { s += rect(at, -2.6, l, 5.2, { fill: col }); at += l; });
+    return grp(s, { transform: 'translate(' + f1(x) + ' ' + f1(y) + ') rotate(' + angDeg + ')' });
+  }
+  // 손가락 표시: 안쪽 점과 바깥 고리
+  const touch = (x, y) => circ(x, y, 13, { fill: 'none', stroke: K.ivory, 'stroke-width': 2, 'stroke-opacity': 0.9 }) + circ(x, y, 6, { fill: K.ivory });
+
+  /* ---------- 삽화·장의 등록과 짜맞춤 ---------- */
+  const FG = {};      // id → () => { t, h, label, body, cap, ctl, status }
+  const LIVE = {};    // id → { init, draw(state) → { body, status }, ctl(state) → [{ group, label, items:[{ v, text }] }] }
+  const FIGLOG = [];  // 이번에 만든 삽화의 기록(문서용)
+  function F(id) {
+    const g = FG[id]();
+    FIGLOG.push({ id, ch: undefined, t: g.t, cap: g.cap, live: !!LIVE[id], h: g.h });
+    const live = LIVE[id];
+    const ctl = live ? ctlHtml(id, live, live.init) : '';
+    const st = live ? '<div class="rbstatus" id="rbs-' + id + '" aria-live="polite">' + esc(g.status || '') + '</div>' : '';
+    return '<figure class="rbfig" id="rb-' + id + '"><svg viewBox="0 0 ' + VBW + ' ' + g.h + '" role="img" aria-label="' + esc(g.label) + '">' + g.body + '</svg>' + ctl + st + '<figcaption>' + g.cap + '</figcaption></figure>';
+  }
+  function ctlHtml(id, live, state) {
+    return live.ctl(state).map((grp0) => '<div class="rbctl" role="group" aria-label="' + esc(grp0.label) + '">' + grp0.items.map((it) =>
+      '<button type="button" class="btn rbtog" data-rb-fig="' + id + '" data-rb-grp="' + grp0.group + '" data-rb-v="' + esc(it.v) + '" aria-pressed="' + (String(state[grp0.group]) === String(it.v)) + '">' + esc(it.text) + '</button>').join('') + '</div>').join('');
+  }
+  const P = (s) => '<p class="rbp">' + s + '</p>';
+  const UL = (a) => '<ul class="rbul">' + a.map((s) => '<li>' + s + '</li>').join('') + '</ul>';
+  const NOTE = (s) => '<p class="rbnote">' + s + '</p>';
+  const H4 = (a, b) => (b === undefined ? '<h4>' + a + '</h4>' : '<h4 id="rb-' + a + '">' + b + '</h4>');
+  const OL = (a) => '<ol class="rbol">' + a.map((s) => '<li>' + s + '</li>').join('') + '</ol>';
+  const B = (s) => '<b>' + s + '</b>';
+  const CHAPS = [];   // { id, nav, t, lead, body }
+  const chapter = (id, nav, t, lead, body) => { FIGLOG.forEach((f) => { if (f.ch === undefined) f.ch = id; }); CHAPS.push({ id, nav, t, lead, body }); };
+
+  /* ---------- 엔진에서 읽는 값(손으로 적지 않는다) ---------- */
+  const keyC = () => E.TP.keyByName('C');
+  const tbl = (deg, key) => E.TP.makeTable(key || keyC(), deg);
+  const bl = (t, n, sp) => E.TP.ball(t, n, sp || 0);
+  const seed = (id) => E.SEEDS.MISSIONS.find((m) => m.id === id);
+  const model = (id) => E.FLOW.buildModel(seed(id), 0);
+  const cardOf = (id) => E.FLOW.card(model(id));
+  // 부르기를 한 번 해 보고 게임이 하는 말(안내 글) 그대로 돌려준다
+  const sayCall = (id, balls, spin) => { const m = model(id); return E.FLOW.confirm(m, E.FLOW.start(m), { balls, spin: spin || 0 }, []).ev; };
+  const roleOrder = ['R', '3', '5', '7', '9', '11', '13'];
+  const nameOf = (b) => b.name;                       // 음 이름(예: C, B♭)
+  const lab = (b) => b.label;                         // 공 이름표(예: R, 3, ♭9)
+  const GROUPCOL = (n) => E.COLORS[E.TP.colorKey(n)];
+
+
+
+  /* ---------- 작은 그림 부품(아이콘) ---------- */
+  const ICON = {
+    book: 'M3 4.5h6.5A2.5 2.5 0 0 1 12 7v11a2 2 0 0 0-2-2H3z M21 4.5h-6.5A2.5 2.5 0 0 0 12 7v11a2 2 0 0 1 2-2h7z',
+    sound: 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9.5a3.5 3.5 0 0 1 0 5 M18 7a7 7 0 0 1 0 10',
+    cue: 'M12 12.5v9 M5 20l3-7 M19 20l-3-7',
+  };
+  // 24칸 아이콘을 (x, y)를 왼쪽 위로 해서 k배로 그린다
+  const icon = (d, x, y, k, col) => grp(path(d, { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), { transform: 'translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (k || 1) + ')', color: col || K.ink });
+  const camTop = (x, y, k, col) => grp(rect(6, 2.5, 12, 19, { rx: 2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }) + [[6, 2.5], [18, 2.5], [6, 12], [18, 12], [6, 21.5], [18, 21.5]].map((p) => circ(p[0], p[1], 1.4, { fill: 'currentColor' })).join(''), { transform: 'translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (k || 1) + ')', color: col || K.ink });
+  const camCue = (x, y, k, col) => grp(circ(12, 6.5, 3.5, { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7 }) + path(ICON.cue, { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round' }), { transform: 'translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (k || 1) + ')', color: col || K.ink });
+  // 흐름 그림의 단계 아이콘(가운데 x, y)
+  function stepIcon(kind, x, y) {
+    const st = { fill: 'none', stroke: K.mut, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    if (kind === 'card') return rect(x - 11, y - 8, 22, 16, Object.assign({ rx: 3 }, st)) + line(x - 6, y - 2, x + 6, y - 2) + line(x - 6, y + 3, x + 2, y + 3);
+    if (kind === 'aim') return circ(x - 7, y + 5, 5.5, { fill: K.ball0 }) + line(x - 3, y + 2, x + 6, y - 7, { 'stroke-dasharray': '3 3' }) + circ(x + 9, y - 10, 3.5, st);
+    if (kind === 'call') return rect(x - 12, y - 10, 24, 16, Object.assign({ rx: 5 }, st)) + path('M' + (x - 4) + ' ' + (y + 6) + 'L' + (x - 8) + ' ' + (y + 11) + 'L' + (x - 8) + ' ' + (y + 6), st) + txt(x, y - 1.5, '3', { s: 12.5, w: 800, a: 'middle', f: K.mut });
+    if (kind === 'cue') return line(x - 13, y + 9, x + 3, y - 4, { stroke: '#d9b27a', 'stroke-width': 3.6 }) + circ(x + 9, y - 9, 5, { fill: K.ball0 });
+    const c = x - 10;
+    return [5, 9, 13].map((r) => path('M' + f1(c + r * 0.7071) + ' ' + f1(y - r * 0.7071) + 'A' + r + ' ' + r + ' 0 0 1 ' + f1(c + r * 0.7071) + ' ' + f1(y + r * 0.7071), st)).join('');
+  }
+
+  /* ================= 1장 게임 한눈에 ================= */
+  FG['f-idea'] = () => {
+    const t0 = tbl(0);
+    let s = rect(8, 12, 124, 104, { rx: 10, fill: K.wood, stroke: K.woodLn, 'stroke-width': 1.2 }) + rect(14, 18, 112, 92, { rx: 4, fill: K.felt });
+    [[14, 18], [126, 18], [14, 110], [126, 110]].forEach((p) => { s += circ(p[0], p[1], 7, { fill: K.pocket }); });
+    [[1, 38, 42], [3, 64, 34], [5, 92, 46], [7, 110, 78], [2, 42, 86], [4, 78, 90]].forEach((b) => { s += ball(b[1], b[2], b[0], 11.5); });
+    s += txt(70, 132, '판 위의 공', { s: 13, a: 'middle', f: K.mut });
+    s += arrow(138, 64, 166, 64, { c: K.brass, w: 2 });
+    const bs = [1, 3, 5, 7].map((n) => bl(t0, n));
+    bs.forEach((b, i) => {
+      const y = 90 - i * 27;
+      s += rect(174, y, 96, 24, { rx: 6, fill: K.tone }) + txt(184, y + 12.5, b.label, { s: 13.5, w: 800, f: K.toneInk }) + txt(260, y + 12.5, b.name, { s: 13.5, w: 800, a: 'end', f: K.toneInk });
+    });
+    s += txt(222, 132, '쌓이는 화음', { s: 13, a: 'middle', f: K.mut });
+    return { t: '공 번호는 화음의 자리', h: 144, label: '판 위의 1, 3, 5, 7번 공이 근음, 3음, 5음, 7음으로 쌓이는 그림', body: s,
+      cap: '1·3·5·7번을 넣으면 ' + esc(t0.name) + '의 ' + esc(bs.map((b) => b.name).join(', ')) + ' 음이 쌓여요. 번호는 음 이름이 아니라 자리를 뜻해요.' };
+  };
+
+  FG['f-loop'] = () => {
+    const steps = [['카드를 읽어요', '위쪽 카드가 목표예요', 'card'], ['공을 겨눠요', '판을 끌어 공을 골라요', 'aim'], ['공을 불러요', '주 단추로 부르기', 'call'], ['큐를 당겨 쳐요', '큐를 아래로 당겼다 놓아요', 'cue'], ['소리를 들어요', '넣은 공의 음이 쌓여요', 'wave']];
+    let s = '';
+    steps.forEach((st, i) => { if (i < steps.length - 1) s += line(18, 28 + i * 46 + 11, 18, 28 + (i + 1) * 46 - 11, { stroke: K.rule, 'stroke-dasharray': '3 3' }); });
+    steps.forEach((st, i) => { const cy = 28 + i * 46; s += tag(18, cy, i + 1) + txt(40, cy - 8, st[0], { s: 14, w: 800 }) + txt(40, cy + 10, st[1], { s: 12.5, w: 500, f: K.mut }) + stepIcon(st[2], 252, cy); });
+    return { t: '한 임무의 흐름', h: 238, label: '카드 읽기, 겨누기, 부르기, 치기, 듣기의 다섯 단계', body: s,
+      cap: '한 임무는 이 다섯 단계예요. 점수 깎임도 시간 제한도 없고, 맞지 않으면 까닭을 알려 줘요.' };
+  };
+
+  FG['f-legend'] = () => {
+    const rows = [
+      [3, 'tone', '화음 음', '초록 · 꽉 찬 칸'],
+      [2, 'tens', '텐션', '파랑 · 윗줄 막대가 있는 칸'],
+      [5, 'call', '부른 공, 지금 누를 단추', '황동색 · 테두리나 바탕'],
+      [4, 'avoid', '어보이드', '주황 · 점선(이 책의 그림에서만)'],
+    ];
+    let s = '';
+    rows.forEach((r, i) => { const y = 6 + i * 42; s += cell(10, y, 40, 30, r[0], r[1]) + txt(64, y + 8, r[2], { s: 14, w: 800 }) + txt(64, y + 25, r[3], { s: 12.5, w: 500, f: K.mut }); });
+    s += txt(10, 184, '색만으로 알리지 않아요. 칸 모양도 함께 달라요.', { s: 12.5, w: 600, f: K.brass });
+    return { t: '그림 읽는 약속', h: 198, label: '이 책의 그림에서 쓰는 약속: 초록 꽉 찬 칸은 화음 음, 파랑 막대 칸은 텐션, 황동색은 부른 공과 단추, 주황 점선은 어보이드', body: s,
+      cap: '이 책의 그림은 게임 화면과 같은 색을 써요. 초록은 화음 음, 파랑은 텐션, 황동색은 지금 할 일이에요. 어보이드의 주황 점선은 게임 화면에는 없고 이 책의 그림에서만 써요.' };
+  };
+
+  FG['f-stages'] = () => {
+    const ST = E.SEEDS.STAGES, chapOf = [3, 4, 5, 6, 7, 8, 9], rowH = 38, y0 = 6;
+    let s = '';
+    ST.forEach((st, i) => {
+      const cy = y0 + i * rowH + 16;
+      if (i < ST.length - 1) s += line(20, cy + 14, 20, cy + rowH - 14, { stroke: K.rule, 'stroke-dasharray': '3 3' });
+      s += circ(20, cy, 13, { fill: K.panel, stroke: K.brass, 'stroke-width': 1.6 }) + txt(20, cy + 0.5, String(st.n), { s: 14, w: 800, a: 'middle' });
+      s += txt(44, cy - 7, st.n + '단 ' + st.name, { s: 14, w: 800 }) + txt(44, cy + 10, '임무 ' + E.FLOW.stageIds(st.n).length + '개 · ' + chapOf[i] + '장에서 배워요', { s: 12.5, w: 500, f: K.mut });
+    });
+    return { t: '일곱 단의 길', h: y0 + ST.length * rowH, label: '일곱 단의 이름과 임무 수, 배우는 장을 차례로 이은 길', body: s,
+      cap: '앞 단의 임무를 모두 끝내면 다음 단이 열려요. 막히면 그 단의 장을 펴 봐요.' };
+  };
+
+  /* ================= 2장 화면 읽기 ================= */
+  FG['f-anatomy'] = () => {
+    const px = 76, pw = 128, pt = 6, ph = 262;
+    const ix = px + 6, iw = pw - 12;   // 안쪽 폭 116
+    let s = rect(px, pt, pw, ph, { rx: 16, fill: '#0e1015', stroke: K.rule, 'stroke-width': 1.6 });
+    // 위쪽 줄
+    s += rect(ix, 14, 18, 20, { rx: 4, fill: K.panel, stroke: K.btnLine }) + rect(ix + 21, 14, iw - 42, 20, { rx: 4, fill: K.panelDk, stroke: K.btnLine }) + rect(ix + iw - 18, 14, 18, 20, { rx: 4, fill: K.panel, stroke: K.btnLine });
+    s += line(ix + 26, 21, ix + 58, 21, { stroke: K.mut, 'stroke-width': 1.5 }) + line(ix + 26, 28, ix + 74, 28, { stroke: K.ink, 'stroke-width': 2 });
+    // 사다리
+    const cw = iw / 15;
+    for (let i = 0; i < 15; i++) s += rect(ix + i * cw + 0.5, 39, cw - 1, 11, { rx: 2, fill: i === 2 ? K.tone : i === 5 ? K.tens : 'none', stroke: K.rule, 'stroke-width': 0.9 });
+    // 안내 줄
+    s += line(ix + 2, 57, ix + 80, 57, { stroke: K.mut, 'stroke-width': 1.5 }) + line(ix + 2, 63, ix + 52, 63, { stroke: K.mut, 'stroke-width': 1.5 });
+    // 판과 옆 열
+    const ty = 70, th = 156, tw0 = 86;
+    s += rect(ix, ty, tw0, th, { rx: 6, fill: K.felt, stroke: K.woodLn, 'stroke-width': 1.2 });
+    [[ix + 5, ty + 5], [ix + tw0 - 5, ty + 5], [ix + 5, ty + th - 5], [ix + tw0 - 5, ty + th - 5], [ix + 5, ty + th / 2], [ix + tw0 - 5, ty + th / 2]].forEach((p) => { s += circ(p[0], p[1], 4, { fill: K.pocket }); });
+    s += ball(ix + 30, ty + 38, 3, 8, true) + ball(ix + 56, ty + 62, 5, 8, true) + ball(ix + 44, ty + 128, 0, 8, true);
+    const sx = ix + tw0 + 4, sw = iw - tw0 - 4;
+    s += rect(sx, ty, sw, 18, { rx: 4, fill: 'none', stroke: K.btnLine });
+    s += rect(sx, ty + 26, sw, 50, { rx: 6, fill: K.panelDk, stroke: K.btnLine }) + circ(sx + sw / 2, ty + 51, 7, { fill: K.ivory });
+    s += rect(sx, ty + 102, sw, 54, { rx: 5, fill: '#0e1a15', stroke: K.btnLine }) + rect(sx + sw / 2 - 2, ty + 112, 4, 38, { fill: '#d9b27a' }) + circ(sx + sw / 2, ty + 110, 4, { fill: K.ivory });
+    // 아래 줄
+    s += rect(ix, 232, 20, 22, { rx: 4, fill: K.panel, stroke: K.btnLine }) + rect(ix + 23, 232, 20, 22, { rx: 4, fill: K.panel, stroke: K.btnLine }) + rect(ix + 46, 232, iw - 46, 22, { rx: 4, fill: K.brass });
+    // 번호
+    const L = 38, R = 242;
+    s += line(L + 10, 24, ix, 24) + tag(L, 24, 1);
+    s += line(L + 10, 46, ix + 4, 45) + tag(L, 46, 2);
+    s += line(L + 10, 66, ix + 4, 60) + tag(L, 70, 3);
+    s += line(L + 10, 140, ix + 20, 140) + tag(L, 140, 4);
+    s += line(R - 10, 142, sx + sw, 142) + tag(R, 142, 5);
+    s += line(R - 10, 243, ix + iw, 243) + tag(R, 243, 6);
+    return { t: '화면의 여섯 칸', h: 274, label: '폰 화면을 여섯 칸으로 나눈 그림: 위쪽 줄, 사다리, 안내 줄, 판, 오른쪽 열, 아래 줄', body: s,
+      cap: '화면은 위에서 아래로 읽어요. 숫자는 아래 설명과 짝이에요.' };
+  };
+
+  FG['f-header'] = () => {
+    const m = model('d1-01'), ids = E.FLOW.stageIds(1);
+    const meta = '1단 · 1/' + ids.length + ' · ' + '○'.repeat(ids.length);
+    let s = btn(6, 8, 48, 52, '지도', { s: 12.5 });
+    s += rect(58, 8, 164, 52, { rx: 9, fill: K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2 }) + txt(66, 24, meta, { s: 12.5, w: 500, f: K.mut }) + txt(66, 44, E.FLOW.card(m), { s: 14, w: 800 });
+    s += rect(226, 8, 48, 52, { rx: 9, fill: K.panel, stroke: K.btnLine, 'stroke-width': 1.2 }) + icon(ICON.book, 238, 14, 1, K.ink) + txt(250, 50, '룰북', { s: 12.5, w: 700, a: 'middle' });
+    s += arrow(30, 96, 30, 66, { c: K.rule }) + arrow(140, 96, 140, 66, { c: K.rule }) + arrow(250, 96, 250, 66, { c: K.rule });
+    s += txt(30, 108, '지도', { s: 13, w: 800, a: 'middle' }) + txt(30, 125, '단 고르기', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    s += txt(140, 108, '카드', { s: 13, w: 800, a: 'middle' }) + txt(140, 125, '단 · 번째 · 기록, 목표', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    s += txt(250, 108, '룰북', { s: 13, w: 800, a: 'middle' }) + txt(250, 125, '이 책', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    return { t: '위쪽 줄', h: 138, label: '위쪽 줄: 지도 단추, 임무 카드, 룰북 단추', body: s,
+      cap: '카드 윗줄은 「단 · 몇 번째 임무 · 이 단의 기록」이고, 아랫줄이 이번 목표예요. 기록 ○는 아직 안 한 임무예요.' };
+  };
+
+  FG['f-ladder'] = () => {
+    const m = model('d6-02');   // 콤비네이션 임무만 쓰는 공을 줄인다(나머지는 흐려진다)
+    let s = '';
+    const cw = 17.4, gap = 0.9, x0 = (VBW - (cw * 15 + gap * 14)) / 2;
+    for (let n = 1; n <= 15; n++) s += cell(x0 + (n - 1) * (cw + gap), 8, cw, 26, n, m.balls.includes(n) ? 'on' : 'off');
+    s += txt(140, 46, '콤비네이션 임무: 쓰는 공만 또렷해요', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    const rows = [['on', 5, '이번 임무에 쓰는 공'], ['off', 6, '이번 임무에 없는 공(흐리게)'], ['tone', 3, '넣은 화음 음(초록, 꽉 찬 칸)'], ['tens', 2, '넣은 텐션(파랑, 윗줄 막대)'], ['call', 9, '부른 공(황동 테두리)'], ['lit', 7, '소리가 울리는 칸(흰 테두리)']];
+    rows.forEach((r, i) => { const y = 62 + i * 32; s += cell(14, y, 34, 26, r[1], r[0]) + txt(60, y + 13.5, r[2], { s: 13.5, w: 600 }); });
+    return { t: '사다리 칸 읽는 법', h: 258, label: '사다리 칸의 여섯 모습: 쓰는 공, 없는 공, 넣은 화음 음, 넣은 텐션, 부른 공, 소리가 울리는 칸', body: s,
+      cap: '콤비네이션 임무에서는 판에 놓인 공만 또렷하고, 다른 임무에서는 열다섯 칸이 모두 또렷해요. 색만으로 알리지 않아요. 화음 음은 꽉 찬 칸, 텐션은 윗줄 막대가 있는 칸, 부른 공은 황동 테두리예요.' };
+  };
+
+  FG['f-table'] = () => {
+    const P = E.PHYS, u = 9, T = miniTable(12, 10, u);
+    let s = T.s;
+    [[2, 2, 2], [4, 3.5, 4], [6.5, 5, 6], [3, 8, 3], [7.5, 9.5, 5], [5.5, 11, 7]].forEach((b) => { s += ball(T.X(b[0]), T.Y(b[1]), b[2], T.r, true); });
+    const hx = T.X(P.HEAD[0]), hy = T.Y(P.HEAD[1]);
+    s += ball(hx, hy, 0, T.r, true) + circ(hx, hy, T.r + 3, { fill: 'none', stroke: K.brass, 'stroke-width': 1.6, 'stroke-dasharray': '3 2' });
+    const lx = 132;
+    s += line(lx - 4, 34, T.X(P.W) + 4, T.Y(0) + 2, { stroke: K.rule }) + line(lx - 4, 34, T.X(P.W) + 4, T.Y(P.H / 2), { stroke: K.rule });
+    s += txt(lx, 24, '구멍 여섯 개', { s: 13.5, w: 800 }) + txt(lx, 42, '모서리 넷, 옆 둘', { s: 12.5, w: 500, f: K.mut });
+    s += txt(lx, 96, '공은 위쪽에 놓여요', { s: 13.5, w: 800 }) + txt(lx, 114, '구멍에 들어가면 쌓여요', { s: 12.5, w: 500, f: K.mut });
+    s += line(lx - 4, 148, hx + T.r + 4, hy, { stroke: K.brass }) + txt(lx, 140, '수구 자리', { s: 13.5, w: 800 }) + txt(lx, 158, '흰 공은 아래에서 시작', { s: 12.5, w: 500, f: K.mut });
+    return { t: '판의 구멍과 수구 자리', h: Math.ceil(T.h) + 20, label: '위에서 본 포켓볼 판: 구멍 여섯 개와 아래쪽 수구 자리', body: s,
+      cap: '세로가 긴 판이에요. 흰 공(수구)을 쳐서 다른 공을 맞혀요. 수구는 아래쪽에서 시작하고, 그림의 점선 고리가 그 자리예요.' };
+  };
+
+  FG['f-side'] = () => {
+    const w = 46, xs = [8, 62], H0 = 22;
+    let s = txt(xs[0] + w / 2, 9, '2D 화면', { s: 12.5, w: 700, a: 'middle', f: K.mut }) + txt(xs[1] + w / 2, 9, '3D 화면', { s: 12.5, w: 700, a: 'middle', f: K.mut });
+    xs.forEach((x, c) => {
+      s += rect(x, H0, w, 38, { rx: 8, fill: 'none', stroke: K.btnLine }) + (c === 0 ? icon(ICON.sound, x + w / 2 - 9, H0 + 10, 0.75, K.ink) : camCue(x + w / 2 - 9, H0 + 10, 0.75, K.ink));
+      const y0 = 70;
+      s += rect(x, y0, w, 112, { rx: 11, fill: K.panelDk, stroke: K.btnLine });
+      s += txt(x + w / 2, y0 + 15, '♯', { s: 17, w: 700, a: 'middle', f: K.mut }) + line(x, y0 + 30, x + w, y0 + 30, { stroke: K.soft, 'stroke-width': 1 });
+      s += rect(x + 1, y0 + 31, w - 2, 42, { fill: '#20252f' }) + circ(x + w / 2, y0 + 52, 13, { fill: K.ivory }) + circ(x + w / 2, y0 + 52, 3, { fill: K.tip });
+      s += line(x, y0 + 74, x + w, y0 + 74, { stroke: K.soft, 'stroke-width': 1 }) + txt(x + w / 2, y0 + 92, '♭', { s: 17, w: 700, a: 'middle', f: K.mut });
+      const y1 = 192;
+      s += rect(x, y1, w, 100, { rx: 10, fill: '#0e1a15', stroke: K.btnLine });
+      [0.25, 0.5, 0.75].forEach((f) => { s += rect(x + 3, y1 + 10 + 74 * f, 7, 2, { fill: K.btnLine }); });
+      s += rect(x + w / 2 - 2.5, y1 + 22, 5, 70, { fill: '#d9b27a' }) + circ(x + w / 2, y1 + 16, 8, { fill: K.ivory });
+    });
+    const lx = 124, rx = xs[1] + w + 3;
+    const items = [[H0 + 19, '맨 위 단추', ['2D는 소리, 3D는 시점', '3D의 소리 단추는 지도 화면에 있어요']], [126, '스핀', ['수구의 칠 곳(♯ ♮ ♭)']], [242, '세기', ['큐를 당겨서 쳐요']]];
+    items.forEach((it) => {
+      s += line(lx - 6, it[0], rx, it[0], { stroke: K.rule }) + txt(lx, it[0] - 22, it[1], { s: 13.5, w: 800 });
+      let yy = it[0] - 5;
+      it[2].forEach((para) => { wrap(para, 148, 12.5).forEach((ln) => { s += txt(lx, yy, ln, { s: 12.5, w: 500, f: K.mut }); yy += 16; }); yy += 2; });
+    });
+    return { t: '오른쪽 열', h: 300, label: '화면 오른쪽 열: 맨 위 단추(2D는 소리, 3D는 시점), 스핀 세 칸, 세기 칸', body: s,
+      cap: '맨 위 단추 한 칸은 2D 화면에서는 소리, 3D 화면에서는 시점이에요. 그 아래가 스핀과 세기예요. 스핀은 7장, 세기는 10장에서 자세히 봐요.' };
+  };
+
+  FG['f-foot'] = () => {
+    let s = btn(6, 8, 56, 52, '‹ 0.5°', { s: 12.5 }) + btn(66, 8, 56, 52, '0.5° ›', { s: 12.5 }) + btn(126, 8, 148, 52, '공을 겨눠요', { s: 15, w: 800 });
+    [[34, '왼쪽으로', '조금씩'], [94, '오른쪽으로', '조금씩'], [200, '주 단추', '지금 할 일']].forEach((c) => {
+      s += arrow(c[0], 96, c[0], 66, { c: K.rule }) + txt(c[0], 108, c[1], { s: 12.5, w: 800, a: 'middle' }) + txt(c[0], 125, c[2], { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    });
+    return { t: '아래 줄', h: 136, label: '아래 줄: 겨눔을 0.5도씩 돌리는 단추 둘과 넓은 주 단추', body: s,
+      cap: '왼쪽 두 단추는 겨눔을 0.5°씩 돌려요. 넓은 주 단추의 글은 지금 할 일이에요. 11장에서 자세히 봐요.' };
+  };
+
+  /* ================= 3장 공 번호는 도수 ================= */
+  FG['f-grid'] = () => {
+    const t0 = tbl(0), TP = E.TP;
+    const cx = (f) => 22 + f * 39;
+    let s = '';
+    for (let f = 0; f < 7; f++) s += line(cx(f), 26, cx(f), 168, { stroke: K.soft, 'stroke-dasharray': '2 4' });
+    for (let f = 0; f < 7; f++) s += txt(cx(f), 12, bl(t0, f + 1).label, { s: 13.5, w: 800, a: 'middle', f: K.brass });
+    s += txt(6, 38, '기준 옥타브 · 1~7번은 단색', { s: 12.5, w: 500, f: K.mut });
+    for (let f = 0; f < 7; f++) s += ball(cx(f), 62, f + 1, 13);
+    s += txt(6, 94, '한 옥타브 위 · 8번은 검정, 9~14번은 줄무늬', { s: 12.5, w: 500, f: K.mut });
+    s += ball(cx(0), 118, 8, 13);
+    for (let f = 1; f < 7; f++) s += ball(cx(f), 118, f + 8, 13);
+    s += txt(6, 150, '두 옥타브 위 · 15번', { s: 12.5, w: 500, f: K.mut });
+    s += ball(cx(0), 174, 15, 13);
+    return { t: '공 열다섯 개의 자리표', h: 196, label: '공 1번부터 15번까지를 도수 일곱 칸과 옥타브 세 줄로 놓은 표', body: s,
+      cap: '세로로 같은 줄은 같은 도수예요. 한 줄 위로 가면 한 옥타브 높아져요. ' + esc(t0.name) + ' 판의 이름표는 위에 적힌 R, 9, 3, 11, 5, 13, 7 일곱 가지예요.' };
+  };
+
+  FG['f-count'] = () => {
+    const tabs = [tbl(0), tbl(5)];
+    const cw = 34, gap = 5, x0 = 6;
+    let s = '', y = 4;
+    tabs.forEach((t) => {
+      s += txt(x0, y + 8, t.name + ' 판', { s: 14, w: 800, f: K.brass });
+      for (let f = 0; f < 7; f++) {
+        const b = bl(t, f + 1), x = x0 + f * (cw + gap), ten = b.slot === 'tension';
+        s += rect(x, y + 24, cw, 44, { rx: 6, fill: ten ? K.tens : K.tone }) + (ten ? rect(x + 2, y + 26, cw - 4, 4, { rx: 1, fill: K.tensInk }) : '');
+        s += txt(x + cw / 2, y + 42, b.name, { s: 14, w: 800, a: 'middle', f: ten ? K.tensInk : K.toneInk }) + txt(x + cw / 2, y + 59, String(f + 1), { s: 12.5, w: 700, a: 'middle', f: ten ? K.tensInk : K.toneInk });
+      }
+      const xa = x0, xb = x0 + 2 * (cw + gap) + cw;
+      s += path('M' + xa + ' ' + (y + 76) + 'L' + xa + ' ' + (y + 82) + 'L' + xb + ' ' + (y + 82) + 'L' + xb + ' ' + (y + 76), { fill: 'none', stroke: K.brass, 'stroke-width': 1.8 });
+      s += txt((xa + xb) / 2, y + 96, '셋째 글자', { s: 13, w: 800, a: 'middle', f: K.brass });
+      s += txt(x0, y + 118, '셋째 글자 ' + bl(t, 3).name + ' 음이 ' + E.TP.roleKo(bl(t, 3).role) + '이에요', { s: 13.5, w: 700 });
+      y += 136;
+    });
+    return { t: '음 이름은 글자를 세어요', h: y, label: 'CM7 판과 Am7 판에서 근음의 글자부터 일곱 글자를 세고, 셋째 글자가 3음이 되는 그림', body: s,
+      cap: '음 이름은 근음의 글자부터 하나, 둘, 셋 하고 세어서 정해요. 3음은 셋째 글자, 5음은 다섯째, 7음은 일곱째 글자예요. 글자 위의 ♭이나 ♯는 판이 정해요.' };
+  };
+
+  FG['f-examples'] = () => {
+    const tabs = [tbl(0), tbl(5)];   // CM7, Am7
+    const picks = [1, 3, 7, 10];
+    let s = line(140, 8, 140, 186, { stroke: K.soft, 'stroke-dasharray': '2 4' });
+    tabs.forEach((t, c) => {
+      const x0 = 8 + c * 140;
+      s += txt(x0 + 4, 14, t.name + ' 판', { s: 14, w: 800, f: K.brass });
+      picks.forEach((n, i) => {
+        const b = bl(t, n), y = 48 + i * 40;
+        s += ball(x0 + 18, y, n, 13) + txt(x0 + 40, y - 8, E.TP.roleKo(b.role) + ' ' + b.label, { s: 12.5, w: 500, f: K.mut }) + txt(x0 + 40, y + 9, b.name + ' 음', { s: 14, w: 800 });
+      });
+    });
+    return { t: '같은 번호, 다른 판', h: 200, label: 'CM7 판과 Am7 판에서 같은 공 번호가 서로 다른 음이 되는 모습', body: s,
+      cap: '번호는 자리를 뜻하고, 음 이름은 판이 정해요. Am7 판의 3번은 ' + esc(bl(tabs[1], 3).name) + ' 음이고 이름표는 ' + esc(bl(tabs[1], 3).label) + '이에요. 10번은 3번보다 한 옥타브 위의 같은 3음 자리예요.' };
+  };
+
+  FG['f-first-say'] = () => {
+    const id = 'd1-01', m = model(id);
+    const cw = 17.4, gap = 0.9, x0 = (VBW - (cw * 15 + gap * 14)) / 2;
+    const ladder = (y, call) => { let t = ''; for (let n = 1; n <= 15; n++) t += cell(x0 + (n - 1) * (cw + gap), y, cw, 26, n, call === n ? 'call' : 'on'); return t; };
+    let s = rect(0, 0, 280, 32, { rx: 9, fill: K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2 }) + txt(12, 16.5, E.FLOW.card(m), { s: 14, w: 800 });
+    let y = 42;
+    s += txt(4, y + 6, '1번을 부르면', { s: 12.5, w: 600, f: K.mut }); y += 18;
+    s += ladder(y, 1); y += 34;
+    const b1 = bubble(4, y, 272, sayCall(id, [1], 0).text, { bar: K.avoid }); s += b1.s; y += b1.h + 14;
+    s += txt(4, y + 6, '3번을 부르면', { s: 12.5, w: 600, f: K.mut }); y += 18;
+    s += ladder(y, 3); y += 34;
+    const b2 = bubble(4, y, 272, sayCall(id, [3], 0).text, {}); s += b2.s; y += b2.h;
+    return { t: '자리를 잘못 부르면', h: y + 4, label: '3음을 넣는 임무에서 1번을 부르면 이유를 알려 주고, 3번을 부르면 쳐서 넣으라고 하는 안내 글', body: s,
+      cap: '맞지 않은 부름이면 벌점 없이 까닭을 알려 줘요. 맞는 부름이면 쳐서 넣으라고 해요.' };
+  };
+
+  FG['f-climb'] = () => {
+    const t0 = tbl(0);
+    const bs = []; for (let n = 1; n <= 15; n++) bs.push(bl(t0, n));
+    const lo = Math.min.apply(null, bs.map((b) => b.midi)), hi = Math.max.apply(null, bs.map((b) => b.midi));
+    const x = (n) => 15 + (n - 1) * 17.6, y = (m) => 146 - (m - lo) / (hi - lo) * 114;
+    let s = '';
+    [lo, lo + 12, hi].forEach((m) => { s += line(8, y(m), 272, y(m), { stroke: K.soft, 'stroke-dasharray': '2 4' }); });
+    [bs[0], bs[7], bs[14]].forEach((b) => { s += txt(272, y(b.midi) - 9, b.name, { s: 12.5, w: 600, a: 'end', f: K.mut }); });
+    const pts = bs.map((b, i) => [x(i + 1), y(b.midi), b]);
+    s += path('M' + pts.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L'), { fill: 'none', stroke: K.rule, 'stroke-width': 1.2 });
+    pts.forEach((p, i) => {
+      const b = p[2];
+      if (b.avoid) s += circ(p[0], p[1], 10, { fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '3 2' });
+      s += b.slot === 'tension' ? path('M' + f1(p[0]) + ' ' + f1(p[1] - 7.5) + 'L' + f1(p[0] + 7.5) + ' ' + f1(p[1]) + 'L' + f1(p[0]) + ' ' + f1(p[1] + 7.5) + 'L' + f1(p[0] - 7.5) + ' ' + f1(p[1]) + 'Z', { fill: K.tens }) : circ(p[0], p[1], 6.5, { fill: K.tone });
+      s += txt(p[0], 164, String(i + 1), { s: 12.5, w: 700, a: 'middle', f: K.mut });
+    });
+    s += circ(20, 190, 6, { fill: K.tone }) + txt(31, 190, '화음 음', { s: 12.5, w: 600 });
+    s += path('M110 182.5L117.5 190L110 197.5L102.5 190Z', { fill: K.tens }) + txt(124, 190, '텐션', { s: 12.5, w: 600 });
+    s += circ(186, 190, 8, { fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '3 2' }) + txt(199, 190, '어보이드', { s: 12.5, w: 600 });
+    return { t: '번호가 오르면 소리도 올라요', h: 206, label: t0.name + ' 판에서 공 1번부터 15번까지 음의 높이를 이은 계단 그림', body: s,
+      cap: '가로는 공 번호, 세로는 음의 높이예요. ' + esc(t0.name) + ' 판에서 번호가 오를수록 소리가 계단처럼 높아져요. 동그라미는 화음 음, 마름모는 텐션이고, 점선 고리는 5장에서 배울 어보이드예요.' };
+  };
+
+
+  /* ---------- 공통 부품(2): 마름모·글줄 나누기·말풍선·건반 자리 ---------- */
+  const diamond = (x, y, r, fill, extra) => path('M' + f1(x) + ' ' + f1(y - r) + 'L' + f1(x + r) + ' ' + f1(y) + 'L' + f1(x) + ' ' + f1(y + r) + 'L' + f1(x - r) + ' ' + f1(y) + 'Z', Object.assign({ fill }, extra));
+  // 폭 maxW 안에서 띄어쓰기 기준으로 줄을 나눈다. 낱말이 너무 길면 글자 단위로 끊는다
+  function wrap(str, maxW, size) {
+    const words = String(str).split(' '), out = [];
+    let cur = '';
+    words.forEach((w) => {
+      const t = cur ? cur + ' ' + w : w;
+      if (tw(t, size) <= maxW) { cur = t; return; }
+      if (cur) out.push(cur);
+      cur = w;
+      while (tw(cur, size) > maxW && cur.length > 1) {
+        let k = cur.length;
+        while (k > 1 && tw(cur.slice(0, k), size) > maxW) k--;
+        out.push(cur.slice(0, k));
+        cur = cur.slice(k);
+      }
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+  // 말풍선: 게임이 하는 말을 그대로 담는다. 반환 { s, h }
+  function bubble(x, y, w, text, o) {
+    o = o || {};
+    const size = 13, lh = 18, pad = 10;
+    const lines = wrap(text, (w - 2 * pad - 6) * 0.93, size);
+    const h = lines.length * lh + 18;
+    let s = rect(x, y, w, h, { rx: 9, fill: K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2 }) + rect(x + 1, y + 7, 4, h - 14, { rx: 2, fill: o.bar || K.brass });
+    lines.forEach((ln, i) => { s += txt(x + pad + 6, y + 18 + i * lh, ln, { s: size, w: 600 }); });
+    return { s, h };
+  }
+  // 사다리 칸 아래에 쓰는 설명 줄들을 위에서 아래로 쌓는다: [{ cap, text }] → { s, h }
+  function stackBubbles(y0, items, w) {
+    let y = y0, s = '';
+    items.forEach((it) => {
+      if (it.cap) { s += txt(8, y + 6, it.cap, { s: 12.5, w: 500, f: K.mut }); y += 20; }
+      const b = bubble(8, y, w || 264, it.text, it);
+      s += b.s; y += b.h + 12;
+    });
+    return { s, h: y - 4 };
+  }
+  // 건반 위에서 pc(0~11)가 놓인 자리: 흰 건반이면 가운데, 검은 건반이면 두 흰 건반 사이
+  function keyPos(pn, pc) {
+    for (let i = 0; i < pn.white.length; i++) if (pn.white[i].pc === pc) return { x: pn.cx(i), black: false, i };
+    for (let i = 0; i < pn.white.length - 1; i++) {
+      const w = pn.white[i], nx = pn.white[i + 1];
+      if ((w.pc + 1) % 12 === pc && LET_PC[nx.li] - w.pc === 2) return { x: pn.bx(i), black: true, i };
+    }
+    return null;
+  }
+  const clashSay = (b) => b.name + ' 음은 ' + E.TP.roleKo(b.clash.role) + ' ' + b.clash.name + '의 반음 위라 어보이드예요.';
+  // 부르기 뒤 공이 안 들어갔을 때 게임이 하는 말(오래 놓치면 「넣어 주기」 안내가 붙는다)
+  const missSay = (id, balls, misses) => { const m = model(id), st0 = E.FLOW.start(m), call = { balls, spin: 0 }; return E.FLOW.outcome(m, Object.assign({}, st0, { call, misses: misses || 0 }), call, [], false).ev.text; };
+
+  /* ================= 3장 눌러 보는 삽화 ①: 판 바꿔 보기 ================= */
+  LIVE['f-pick'] = {
+    init: { chord: 0 },
+    ctl: () => [{ group: 'chord', label: '판 고르기', items: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ v: d, text: tbl(d).name })) }],
+    draw: (st) => {
+      const t = tbl(+st.chord), cx = (f) => 22 + f * 39, say = [];
+      let s = '';
+      for (let f = 0; f < 7; f++) {
+        const b = bl(t, f + 1);
+        s += ball(cx(f), 24, f + 1, 14) + txt(cx(f), 52, b.label, { s: 14, w: 800, a: 'middle', f: K.brass }) + txt(cx(f), 71, b.name, { s: 14, w: 700, a: 'middle' });
+        s += b.slot === 'tension' ? diamond(cx(f), 92, 7, K.tens) : circ(cx(f), 92, 6.5, { fill: K.tone });
+        say.push((f + 1) + '번 ' + b.label + ' ' + b.name);
+      }
+      s += circ(22, 120, 6, { fill: K.tone }) + txt(34, 120, '화음 음', { s: 12.5, w: 600 }) + diamond(110, 120, 7, K.tens) + txt(122, 120, '텐션', { s: 12.5, w: 600 });
+      s += txt(8, 142, '황동 글자는 이름표, 흰 글자는 음 이름', { s: 12.5, w: 500, f: K.mut });
+      return { body: s, status: t.name + ' 판: ' + say.join(' · ') };
+    },
+  };
+  FG['f-pick'] = () => { const L = LIVE['f-pick'], d = L.draw(L.init); return { t: '판을 바꿔 보기', h: 154, label: '판을 고르면 1번부터 7번 공의 이름표와 음 이름이 바뀌는 그림', body: d.body, status: d.status,
+    cap: '단추로 판을 바꿔 보세요. 공 번호는 그대로이고 이름표와 음 이름만 바뀌어요. 같은 3번이 ' + esc(bl(tbl(0), 3).name) + ' 음도, ' + esc(bl(tbl(5), 3).name) + ' 음도 될 수 있어요.' }; };
+
+  /* ================= 4장 텐션 ================= */
+  FG['f-stack'] = () => {
+    const t0 = tbl(0), wk = 20, x0 = 10, y0 = 58, hk = 60;
+    const hi = {};
+    for (let n = 1; n <= 7; n++) { const b = bl(t0, n); hi[b.pc] = { fill: b.slot === 'tension' ? K.tens : K.tone }; }
+    const pn = piano(x0, y0, wk, hk, bl(t0, 1).letter, 13, hi);
+    let s = pn.s;
+    for (let i = 0; i < 13; i++) {
+      const b = bl(t0, i + 1);
+      s += txt(pn.cx(i), y0 + hk + 14, String(i + 1), { s: 12.5, w: 700, a: 'middle', f: K.mut });
+      s += txt(pn.cx(i), y0 + hk + 32, b.label, { s: 12.5, w: 800, a: 'middle', f: b.slot === 'tension' ? K.tens : K.tone });
+    }
+    [[0, 2], [2, 4], [4, 6]].forEach((p) => { s += path('M' + f1(pn.cx(p[0])) + ' ' + (y0 - 4) + 'Q' + f1((pn.cx(p[0]) + pn.cx(p[1])) / 2) + ' ' + (y0 - 30) + ' ' + f1(pn.cx(p[1])) + ' ' + (y0 - 4), { fill: 'none', stroke: K.tone, 'stroke-width': 1.8 }); });
+    s += txt(10, 10, '한 칸씩 건너뛰면 화음 음(초록)', { s: 13, w: 700, f: K.tone }) + txt(10, 28, '건너뛴 칸이 텐션(파랑)', { s: 13, w: 700, f: K.tens });
+    const yb = y0 + hk + 50;
+    s += line(pn.cx(0) - 8, yb, pn.cx(6) + 8, yb, { stroke: K.rule }) + txt(pn.cx(0) - 8, yb + 14, '1~7번: 기준 옥타브', { s: 12.5, w: 500, f: K.mut });
+    s += line(pn.cx(7) - 8, yb, pn.cx(12) + 8, yb, { stroke: K.rule }) + txt(pn.cx(7) - 8, yb + 14, '8~13번: 위 옥타브', { s: 12.5, w: 500, f: K.mut });
+    return { t: '화음 음과 텐션', h: yb + 26, label: t0.name + ' 판의 흰 건반 열세 개에 공 1번부터 13번을 놓은 그림. 한 칸씩 건너뛴 건반이 화음 음, 사이 건반이 텐션이다', body: s,
+      cap: esc(t0.name) + ' 판에서 공 번호는 흰 건반을 ' + esc(bl(t0, 1).name) + ' 음부터 차례로 세는 번호예요. 1·3·5·7번이 화음 음이고, 사이의 2·4·6번이 텐션이에요.' };
+  };
+
+  FG['f-pairs'] = () => {
+    const t0 = tbl(0), rows = [2, 4, 6];
+    let s = txt(34, 12, '단색 공', { s: 12.5, w: 500, a: 'middle', f: K.mut }) + txt(104, 12, '줄무늬 공', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    rows.forEach((n, i) => {
+      const y = 48 + i * 48, b = bl(t0, n);
+      s += ball(34, y, n, 14) + ball(104, y, n + 7, 14) + line(52, y, 86, y, { stroke: K.soft, 'stroke-dasharray': '2 3' });
+      s += arrow(130, y, 156, y, { c: K.tens }) + txt(168, y - 9, E.TP.roleKo(b.role), { s: 14, w: 800, f: K.tens }) + txt(168, y + 9, b.name + ' 음', { s: 13.5, w: 700 });
+      if (i < rows.length - 1) s += line(8, y + 24, 272, y + 24, { stroke: K.soft });
+    });
+    return { t: '같은 이름표를 가진 공 두 개', h: 168, label: '2번과 9번, 4번과 11번, 6번과 13번이 각각 같은 텐션 이름과 같은 음 이름을 가진다는 그림', body: s,
+      cap: '텐션은 이름표가 둘씩이에요. 2번과 9번은 둘 다 9음, 같은 ' + esc(bl(t0, 2).name) + ' 음이고 한 옥타브 떨어져 있어요. 4번과 11번, 6번과 13번도 같아요.' };
+  };
+
+  FG['f-tower'] = () => {
+    const t0 = tbl(0), balls = [1, 3, 5, 7, 9, 13];
+    let s = txt(172, 16, t0.name + '(9,13)', { s: 16, w: 800, a: 'middle', f: K.brass });
+    const bx = 100, bw = 144, bh = 24, yb = 182;
+    balls.forEach((n, i) => {
+      const b = bl(t0, n), y = yb - i * (bh + 3), ten = b.slot === 'tension';
+      s += rect(bx, y, bw, bh, { rx: 6, fill: ten ? K.tens : K.tone }) + (ten ? rect(bx + 2, y + 2, bw - 4, 4, { rx: 1, fill: K.tensInk }) : '');
+      s += txt(bx + 12, y + bh / 2 + (ten ? 2 : 0.5), b.label, { s: 14, w: 800, f: ten ? K.tensInk : K.toneInk }) + txt(bx + bw - 12, y + bh / 2 + (ten ? 2 : 0.5), b.name, { s: 14, w: 800, a: 'end', f: ten ? K.tensInk : K.toneInk });
+    });
+    const topTone = yb - 3 * (bh + 3), botTone = yb + bh;
+    s += line(88, topTone, 88, botTone, { stroke: K.tone, 'stroke-width': 2 }) + txt(8, (topTone + botTone) / 2 - 9, '화음 음', { s: 13, w: 700, f: K.tone }) + txt(8, (topTone + botTone) / 2 + 9, '네 개', { s: 12.5, w: 500, f: K.mut });
+    const topTen = yb - 5 * (bh + 3), botTen = yb - 4 * (bh + 3) + bh;
+    s += line(88, topTen, 88, botTen, { stroke: K.tens, 'stroke-width': 2 }) + txt(8, (topTen + botTen) / 2 - 9, '텐션', { s: 13, w: 700, f: K.tens }) + txt(8, (topTen + botTen) / 2 + 9, '얹은 둘', { s: 12.5, w: 500, f: K.mut });
+    return { t: '화음 위에 얹은 텐션', h: 214, label: t0.name + ' 화음 음 네 개 위에 텐션 9음과 13음을 얹은 탑 모양의 그림', body: s,
+      cap: '화음 음 네 개 위에 텐션을 얹으면 ' + esc(t0.name) + '(9,13) 같은 화음이 돼요. 2단부터 4단까지가 이 얹기를 배우는 단이에요.' };
+  };
+
+  /* ================= 5장 어보이드 ================= */
+  FG['f-avoid-piano'] = () => {
+    let s = '', y = 4;
+    [tbl(0), tbl(4)].forEach((t) => {
+      const b1 = bl(t, 1), wk = 40, x0 = 10, y0 = y + 38, hk = 54;
+      const hi = {};
+      let av = null;
+      for (let k = 1; k <= 5; k++) { const q = bl(t, k); hi[q.pc] = { fill: q.slot === 'tension' ? K.tens : K.tone }; if (q.avoid && !av) av = { q, idx: k - 1 }; }
+      const pn = piano(x0, y0, wk, hk, b1.letter, 5, hi);
+      s += txt(10, y + 8, t.name + ' 판', { s: 14, w: 800, f: K.brass }) + pn.s;
+      for (let k = 0; k < 5; k++) { const q = bl(t, k + 1); s += txt(pn.cx(k), y0 + hk - 13, LET[q.letter], { s: 14, w: 800, a: 'middle', f: q.slot === 'tension' ? K.tensInk : K.toneInk }) + txt(pn.cx(k), y0 + hk + 14, q.label, { s: 12.5, w: 800, a: 'middle', f: q.slot === 'tension' ? K.tens : K.tone }); }
+      if (av) {
+        const xa = pn.cx(av.idx - 1), xb = pn.cx(av.idx);
+        s += rect(x0 + av.idx * wk + 1.5, y0 + 1.5, wk - 3, hk - 3, { fill: 'none', stroke: K.avoid, 'stroke-width': 2.4, 'stroke-dasharray': '4 3' });
+        s += path('M' + f1(xa) + ' ' + (y0 - 4) + 'L' + f1(xa) + ' ' + (y0 - 10) + 'L' + f1(xb) + ' ' + (y0 - 10) + 'L' + f1(xb) + ' ' + (y0 - 4), { fill: 'none', stroke: K.avoid, 'stroke-width': 1.8 }) + txt((xa + xb) / 2, y0 - 20, '반음', { s: 13, w: 800, a: 'middle', f: K.avoid });
+        s += txt(10, y0 + hk + 38, clashSay(av.q), { s: 13, w: 600, f: K.avoid });
+      }
+      y += 154;
+    });
+    return { t: '반음 위는 부딪혀요', h: y - 8, label: 'CM7 판의 E 음과 F 음, G7 판의 B 음과 C 음처럼 화음 음 바로 반음 위에 놓인 텐션이 어보이드라는 건반 그림', body: s,
+      cap: '구성음 바로 반음 위에 놓인 텐션은 구성음과 부딪혀서 탁하게 들려요. 이런 음이 어보이드예요. 흰 건반이 이웃한 E 음과 F 음 사이, B 음과 C 음 사이에는 검은 건반이 없어서 반음이에요.' };
+  };
+
+  FG['f-avoid-table'] = () => {
+    const cols = [2, 4, 6], x0 = 64, cw = 72, rh = 27, y0 = 46, t0 = tbl(0);
+    let s = '';
+    cols.forEach((n, j) => { const cxm = x0 + j * cw + (cw - 6) / 2; s += txt(cxm, 12, bl(t0, n).label + '음', { s: 13.5, w: 800, a: 'middle', f: K.brass }) + txt(cxm, 30, n + '번·' + (n + 7) + '번', { s: 12.5, w: 500, a: 'middle', f: K.mut }); });
+    for (let d = 0; d < 7; d++) {
+      const t = tbl(d), y = y0 + d * rh;
+      s += txt(8, y + 11, t.name, { s: 13.5, w: 800 });
+      cols.forEach((n, j) => {
+        const b = bl(t, n), x = x0 + j * cw;
+        if (b.avoid) s += rect(x, y, cw - 6, 22, { rx: 5, fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }) + txt(x + (cw - 6) / 2, y + 11.5, b.label + ' ' + b.name, { s: 13, w: 700, a: 'middle', f: K.avoid });
+        else s += rect(x, y, cw - 6, 22, { rx: 5, fill: K.tens }) + txt(x + (cw - 6) / 2, y + 11.5, b.label + ' ' + b.name, { s: 13, w: 700, a: 'middle', f: K.tensInk });
+      });
+    }
+    const yl = y0 + 7 * rh + 8;
+    s += rect(8, yl, 26, 16, { rx: 4, fill: K.tens }) + txt(42, yl + 8.5, '얹어도 되는 텐션', { s: 12.5, w: 600 });
+    s += rect(8, yl + 24, 26, 16, { rx: 4, fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }) + txt(42, yl + 32.5, '어보이드: 점선 테두리, 부딪히는 텐션', { s: 12.5, w: 600 });
+    return { t: '판마다 어보이드가 다른 자리', h: yl + 50, label: '일곱 가지 판에서 텐션 9음, 11음, 13음이 얹어도 되는지 어보이드인지 보여 주는 표', body: s,
+      cap: '판마다 부딪히는 텐션이 달라요. 게임이 계산한 값이에요. 예를 들어 ' + esc(tbl(0).name) + '에서는 11음이, ' + esc(tbl(4).name) + '에서도 11음이 어보이드예요. 점선 칸은 고르지 않아요.' };
+  };
+
+  FG['f-avoid-say'] = () => {
+    const a = sayCall('d3-01', [4], 0).text, b = sayCall('d5-02', [4], -1).text;
+    const r = stackBubbles(2, [{ cap: '3단 임무에서 4번을 부르면', text: a, bar: K.avoid }, { cap: '5단 임무에서 4번을 끌기로 부르면', text: b, bar: K.avoid }]);
+    return { t: '어보이드를 부르면 게임이 하는 말', h: r.h + 4, label: '어보이드인 4번 공을 불렀을 때 게임이 이유를 알려 주는 안내 글 두 개', body: r.s,
+      cap: '어보이드를 부르면 공을 치기 전에 이유를 알려 줘요. 벌점은 없고, 다른 공을 골라 다시 부르면 돼요. 부딪히는 소리도 함께 들려요.' };
+  };
+
+  /* ================= 6장 목표 화음 ================= */
+  FG['f-full-steps'] = () => {
+    const s0 = seed('d4-03'), want = ['3', '5', '7'].concat(s0.want);   // 근음은 8번이 마지막에 채우므로 자리에 없다
+    const rows = [['처음: 자리가 모두 비어 있어요', 0, false], ['모으는 중: 화음 음은 찼고 텐션이 남았어요', 3, false], ['다 모았으면 8번을 불러요', want.length, true]];
+    let s = '';
+    rows.forEach((r, k) => {
+      const y = 6 + k * 64;
+      s += txt(8, y + 6, r[0], { s: 12.5, w: 600, f: K.mut });
+      want.forEach((role, i) => {
+        const x = 8 + i * 44, ten = i >= 3, on = i < r[1];
+        if (on) s += rect(x, y + 20, 40, 28, { rx: 5, fill: ten ? K.tens : K.tone }) + (ten ? rect(x + 1.5, y + 21.5, 37, 4, { rx: 1, fill: K.tensInk }) : '') + txt(x + 20, y + 35.5, role, { s: 13.5, w: 800, a: 'middle', f: ten ? K.tensInk : K.toneInk });
+        else s += rect(x, y + 20, 40, 28, { rx: 5, fill: 'none', stroke: K.rule, 'stroke-width': 1.4, 'stroke-dasharray': '4 3' }) + txt(x + 20, y + 35, role, { s: 13.5, w: 700, a: 'middle', f: K.mut });
+      });
+      const bx = 252, by = y + 34;
+      s += r[2] ? ball(bx, by, 8, 14) + ring(bx, by, 'call', 14) : circ(bx, by, 14, { fill: 'none', stroke: K.rule, 'stroke-width': 1.4, 'stroke-dasharray': '4 3' }) + txt(bx, by + 0.5, '8', { s: 13.5, w: 700, a: 'middle', f: K.mut });
+      if (k < rows.length - 1) s += line(8, y + 56, 272, y + 56, { stroke: K.soft });
+    });
+    return { t: '목표 화음 모으기', h: 198, label: '목표 화음의 자리 다섯 칸이 비어 있다가 차례로 차고, 모두 차면 8번 공을 부르는 세 장면', body: s,
+      cap: '「' + esc(E.FLOW.card(model('d4-03'))) + '」 같은 임무는 자리를 하나씩 채워요. 채우는 순서는 마음대로이고, 다 모은 뒤에 8번을 불러서 화음을 울려요.' };
+  };
+
+  FG['f-eight'] = () => {
+    const t0 = tbl(0), b1 = bl(t0, 1), b8 = bl(t0, 8);
+    let s = ball(56, 30, 1, 15) + ball(224, 30, 8, 15) + arrow(82, 30, 196, 30, { c: K.brass });
+    s += txt(140, 18, '한 옥타브 위', { s: 12.5, w: 600, a: 'middle', f: K.brass });
+    s += txt(56, 60, '1번 ' + b1.name + ' 음', { s: 13, w: 700, a: 'middle' }) + txt(224, 60, '8번 ' + b8.name + ' 음', { s: 13, w: 700, a: 'middle' });
+    const r = stackBubbles(82, [{ cap: '3음이나 5음 같은 자리가 비어 있을 때 8번을 부르면', text: sayCall('d4-03', [8], 0).text }, { cap: '1~3단 임무에서 8번을 부르면', text: sayCall('d1-02', [8], 0).text }]);
+    return { t: '8번 공은 마지막', h: 82 + r.h - 76 + 4, label: '1번과 8번이 같은 근음이고 8번이 한 옥타브 위라는 그림과, 8번을 일찍 불렀을 때 게임이 하는 말', body: s + r.s,
+      cap: '8번은 근음 자리를 채우면서 화음을 한꺼번에 울리는 마무리 공이라서, 다 모으기 전에는 부르지 않아요.' };
+  };
+
+  /* ================= 7장 끌기와 밀기 ================= */
+  FG['f-spin-panel'] = () => {
+    const cols = [{ g: '♯', w: E.TP.spinWord(1), d: '반음 위', dy: -13 }, { g: '♮', w: '중심', d: '그대로', dy: 0 }, { g: '♭', w: E.TP.spinWord(-1), d: '반음 아래', dy: 13 }];
+    let s = txt(140, 10, '수구를 어디에서 칠지 골라요', { s: 12.5, w: 600, a: 'middle', f: K.mut });
+    cols.forEach((c, i) => {
+      const cx = 52 + i * 88, cy = 58;
+      s += circ(cx, cy, 25, { fill: K.ivory, stroke: K.btnLine, 'stroke-width': 1.2 }) + line(cx - 25, cy, cx + 25, cy, { stroke: '#c9c0aa', 'stroke-width': 1, 'stroke-dasharray': '2 3' });
+      s += circ(cx, cy + c.dy, 5.5, { fill: K.tip, stroke: '#ffffff', 'stroke-width': 1.2 });
+      s += txt(cx, 102, c.g, { s: 18, w: 800, a: 'middle', f: K.brass }) + txt(cx, 122, c.w, { s: 14, w: 800, a: 'middle' }) + txt(cx, 141, c.d, { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    });
+    return { t: '스핀 세 칸', h: 154, label: '스핀 단추 세 칸: 위를 치는 밀기(♯), 가운데를 치는 중심(♮), 아래를 치는 끌기(♭)', body: s,
+      cap: '스핀 열의 세 칸이에요. 파란 점이 수구에서 치는 자리예요. 위를 치면 밀기(♯), 아래를 치면 끌기(♭)이고, 가운데는 그냥 치는 거예요.' };
+  };
+
+  LIVE['f-spin'] = {
+    init: { n: 2, spin: -1 },
+    ctl: () => [
+      { group: 'n', label: '공 고르기', items: [[2, '2번 · 9'], [4, '4번 · 11'], [6, '6번 · 13']].map((a) => ({ v: a[0], text: a[1] })) },
+      { group: 'spin', label: '스핀 고르기', items: [[-1, E.TP.spinWord(-1) + ' ♭'], [0, '중심 ♮'], [1, E.TP.spinWord(1) + ' ♯']].map((a) => ({ v: a[0], text: a[1] })) },
+    ],
+    draw: (st) => {
+      const t = tbl(4), n = +st.n, sp = +st.spin, b = bl(t, n, sp), nat = bl(t, n, 0);
+      const wk = 30, x0 = 20, y0 = 52, hk = 66;
+      const hi = {};
+      for (let k = 1; k <= 7; k++) { const q = bl(t, k); if (q.slot === 'tone') hi[q.pc] = { fill: K.tone }; }
+      if (!hi[b.pc]) hi[b.pc] = { fill: K.tens };
+      const pn = piano(x0, y0, wk, hk, bl(t, 1).letter, 8, hi);
+      let s = pn.s;
+      for (let i = 0; i < 8; i++) { const q = bl(t, i + 1); s += txt(pn.cx(i), y0 + hk - 13, LET[q.letter], { s: 13.5, w: 800, a: 'middle', f: q.slot === 'tone' ? K.toneInk : '#1a1204' }) + txt(pn.cx(i), y0 + hk + 14, q.label, { s: 12.5, w: 800, a: 'middle', f: q.slot === 'tone' ? K.tone : K.tens }); }
+      const kp = keyPos(pn, b.pc), np = keyPos(pn, nat.pc);
+      if (np) s += rect(np.x - 9, y0 - 7, 18, 3, { rx: 1.5, fill: K.mut });
+      if (kp) {
+        const lx = Math.max(52, Math.min(228, kp.x)), tg = b.label + ' · ' + b.name;
+        s += rect(lx - 42, 8, 84, 22, { rx: 11, fill: b.refused || b.avoid ? 'none' : K.tens, stroke: b.avoid ? K.avoid : b.refused ? K.rule : K.tens, 'stroke-width': 1.8, 'stroke-dasharray': b.refused || b.avoid ? '4 3' : undefined });
+        s += txt(lx, 19.5, tg, { s: 13.5, w: 800, a: 'middle', f: b.refused || b.avoid ? (b.avoid ? K.avoid : K.mut) : K.tensInk });
+        s += path('M' + f1(lx - 5) + ' 31L' + f1(lx + 5) + ' 31L' + f1(kp.x) + ' ' + (kp.black ? y0 + 1 : y0 - 8) + 'Z', { fill: b.avoid ? K.avoid : b.refused ? K.mut : K.tens });
+        if (kp.black) s += rect(kp.x - 9, y0 + hk * 0.6 + 3, 18, 3, { rx: 1.5, fill: K.tens });
+      }
+      const sw = sp === 0 ? '중심' : E.TP.spinWord(sp);
+      let status;
+      if (sp === 0) status = n + '번을 그냥 치면 ' + b.name + ' 음, 텐션 ' + b.label + ' 자리예요.' + (b.avoid ? ' ' + clashSay(b) : '');
+      else if (b.refused) status = n + '번은 ' + sw + '로 불러도 ' + b.name + ' 음 그대로예요. ' + (sp < 0 ? '♭' : '♯') + b.label + ' 자리는 구성음과 겹쳐서 바뀌지 않아요.' + (b.avoid ? ' ' + clashSay(b) : '');
+      else status = n + '번을 ' + sw + '로 부르면 ' + b.label + ' 자리, ' + b.name + ' 음이에요.';
+      return { body: s, status };
+    },
+  };
+  FG['f-spin'] = () => { const L = LIVE['f-spin'], d = L.draw(L.init); return { t: '스핀으로 텐션 바꿔 보기', h: 154, label: tbl(4).name + ' 판에서 2번, 4번, 6번 공을 끌기, 중심, 밀기로 불렀을 때 나오는 음을 건반에 보여 주는 그림', body: d.body, status: d.status,
+    cap: esc(tbl(4).name) + ' 판에서 공과 스핀을 골라 보세요. 위의 알약 글자가 불러서 나오는 음이고, 짧은 막대는 스핀을 걸지 않았을 때의 자리예요. 점선 알약은 음이 바뀌지 않거나 어보이드라는 뜻이에요.' }; };
+
+  FG['f-spin-table'] = () => {
+    const t = tbl(4), rows = [2, 4, 6], spins = [-1, 0, 1], x0 = 72, cw = 68, rh = 44, y0 = 36, ch = 30;
+    let s = '';
+    spins.forEach((sp, j) => { s += txt(x0 + j * cw + (cw - 6) / 2, 14, (sp === 0 ? '중심' : E.TP.spinWord(sp)) + (sp < 0 ? ' ♭' : sp > 0 ? ' ♯' : ' ♮'), { s: 13, w: 800, a: 'middle', f: K.brass }); });
+    rows.forEach((n, i) => {
+      const y = y0 + i * rh;
+      s += txt(8, y + 8, bl(t, n).label + '음', { s: 13.5, w: 800 }) + txt(8, y + 24, n + '번·' + (n + 7) + '번', { s: 12.5, w: 500, f: K.mut });
+      spins.forEach((sp, j) => {
+        const b = bl(t, n, sp), x = x0 + j * cw, cxm = x + (cw - 6) / 2;
+        if (b.refused) s += rect(x, y, cw - 6, ch, { rx: 5, fill: 'none', stroke: K.rule, 'stroke-width': 1.6, 'stroke-dasharray': '4 3' }) + txt(cxm, y + 15.5, '그대로 ' + b.name, { s: 12.5, w: 600, a: 'middle', f: K.mut });
+        else if (b.avoid) s += rect(x, y, cw - 6, ch, { rx: 5, fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }) + txt(cxm, y + 15.5, b.label + ' ' + b.name, { s: 13, w: 700, a: 'middle', f: K.avoid });
+        else if (sp === 0) s += rect(x, y, cw - 6, ch, { rx: 5, fill: K.panel, stroke: K.btnLine, 'stroke-width': 1.2 }) + txt(cxm, y + 15.5, b.label + ' ' + b.name, { s: 13, w: 700, a: 'middle' });
+        else s += rect(x, y, cw - 6, ch, { rx: 5, fill: K.tens }) + txt(cxm, y + 15.5, b.label + ' ' + b.name, { s: 13, w: 800, a: 'middle', f: K.tensInk });
+      });
+    });
+    const ref = [];
+    rows.forEach((n) => { [-1, 1].forEach((sp) => { if (bl(t, n, sp).refused) ref.push((sp < 0 ? '♭' : '♯') + bl(t, n).label + '음'); }); });
+    const refSay = ref.length === 2 ? ref[0] + '과 ' + ref[1] : ref.join(', ');
+    const yl = y0 + 3 * rh + 8;
+    s += rect(8, yl, 26, 16, { rx: 4, fill: K.tens }) + txt(42, yl + 8.5, '스핀으로 바뀐 음', { s: 12.5, w: 600 });
+    s += rect(8, yl + 24, 26, 16, { rx: 4, fill: K.panel, stroke: K.btnLine }) + txt(42, yl + 32.5, '그냥 칠 때의 음', { s: 12.5, w: 600 });
+    s += rect(8, yl + 48, 26, 16, { rx: 4, fill: 'none', stroke: K.rule, 'stroke-width': 1.6, 'stroke-dasharray': '4 3' }) + txt(42, yl + 56.5, '바뀌지 않아요(구성음과 겹쳐요)', { s: 12.5, w: 600 });
+    s += rect(8, yl + 72, 26, 16, { rx: 4, fill: 'none', stroke: K.avoid, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }) + txt(42, yl + 80.5, '어보이드(부딪혀요)', { s: 12.5, w: 600 });
+    return { t: '딸림7화음의 스핀 결과표', h: yl + 98, label: t.name + ' 판의 텐션 9음, 11음, 13음을 끌기, 중심, 밀기로 쳤을 때 나오는 음의 표', body: s,
+      cap: '딸림7화음(' + esc(t.name) + ')에서만 스핀이 음을 바꿔요. 표는 게임이 계산한 값이에요. 바뀌지 않는 칸은 ' + refSay + ' 자리예요.' };
+  };
+
+  FG['f-spin-say'] = () => {
+    const r = stackBubbles(2, [
+      { cap: '5단 임무에서 2번을 그냥 치면', text: sayCall('d5-01', [2], 0).text, bar: K.avoid },
+      { cap: '2번을 끌기로 부르면', text: sayCall('d5-01', [2], -1).text },
+      { cap: '스핀 칸을 바꾸면', text: '스핀을 바꿔서 부름을 풀었어요. 다시 불러요.' },
+    ]);
+    return { t: '스핀과 부르기', h: r.h + 4, label: '스핀을 걸지 않고 부를 때, 끌기로 부를 때, 스핀을 바꿀 때 게임이 하는 말 세 개', body: r.s,
+      cap: '스핀은 부르기 전에 정해요. 부른 뒤에 스핀을 바꾸면 부름이 풀려서 다시 불러야 해요.' };
+  };
+
+
+  /* ---------- 공통 부품(3) ---------- */
+  // 순서도 상자: 글줄을 나눠 높이를 정한다. 반환 { s, h, cx, cy, top, bot, l, r }
+  function fbox(cx, top, w, text, o) {
+    o = o || {};
+    const size = 13, lh = 17, lines = wrap(text, (w - 14) * 0.93, size), h = Math.max(30, lines.length * lh + 14);
+    let s = rect(cx - w / 2, top, w, h, { rx: 9, fill: o.fill || K.panelDk, stroke: o.line || K.btnLine, 'stroke-width': o.sw || 1.2, 'stroke-dasharray': o.dash });
+    lines.forEach((ln, i) => { s += txt(cx, top + h / 2 + (i - (lines.length - 1) / 2) * lh + 0.5, ln, { s: size, w: o.w || 700, a: 'middle', f: o.ink || K.ink }); });
+    return { s, h, cx, cy: top + h / 2, top, bot: top + h, l: cx - w / 2, r: cx + w / 2 };
+  }
+  // 위에서 본 판 위의 점·선 좌표를 그림 좌표로 바꾼다
+  const ptOf = (T, p) => [T.X(p[0]), T.Y(p[1])];
+  const unit = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  // 키캡 그림: 중심 (cx, cy), 폭 w
+  const keycap = (cx, cy, w, label) => rect(cx - w / 2, cy - 15, w, 30, { rx: 6, fill: K.panel, stroke: K.btnLine, 'stroke-width': 1.3 }) + txt(cx, cy + 0.5, label, { s: 13, w: 700, a: 'middle' });
+
+  /* ================= 8장 콤비네이션 ================= */
+  FG['f-combo-table'] = () => {
+    const P = E.PHYS, m = model('d6-02'), L = P.comboLayout(m.lines), u = 12, T = miniTable(8, 6, u), r = 6;
+    const at = (b) => [T.X(b.x), T.Y(b.y)];
+    const cy = T.Y(P.CENTER[1]);
+    let s = T.s + line(T.X(0), cy, T.X(P.W), cy, { stroke: K.brass, 'stroke-width': 1.2, 'stroke-dasharray': '3 3', 'stroke-opacity': 0.85 });
+    L.forEach((b) => { const p = at(b); s += ball(p[0], p[1], b.id, r, true); });
+    [m.lines[0], m.lines[1]].forEach((ln) => ln.forEach((n, i) => { const p = at(L.find((q) => q.id === n)); s += txt(p[0], p[1] + (i === 0 ? -15 : 16), String(n), { s: 12.5, w: 800, a: 'middle' }); }));
+    const cue = at(L.find((q) => q.id === 0)), eight = at(L.find((q) => q.id === 8));
+    s += txt(cue[0], cue[1] + 16, '수구', { s: 12.5, w: 700, a: 'middle' });
+    s += txt(eight[0], eight[1] - 14, '8', { s: 12.5, w: 800, a: 'middle' });
+    s += txt(T.X(2.6), cy - 36, '왼쪽 줄', { s: 12.5, w: 800, a: 'middle', f: K.ivory }) + txt(T.X(7.4), cy - 36, '오른쪽 줄', { s: 12.5, w: 800, a: 'middle', f: K.ivory });
+    const lx = 160, py = at({ x: P.W, y: P.H / 2 });
+    s += line(py[0] + 6, py[1], lx - 4, py[1], { stroke: K.rule, 'stroke-dasharray': '2 3' });
+    wrap('줄 끝의 공은 양옆 가운데 구멍으로 들어가요', 116, 13).forEach((ln, k) => { s += txt(lx, py[1] - 8 + k * 17, ln, { s: 13, w: 700 }); });
+    s += line(eight[0] + 9, eight[1], lx - 4, eight[1], { stroke: K.rule, 'stroke-dasharray': '2 3' });
+    wrap('8번은 콤비네이션에 쓰지 않아요', 116, 13).forEach((ln, k) => { s += txt(lx, eight[1] - 8 + k * 17, ln, { s: 13, w: 700 }); });
+    return { t: '콤비네이션 판', h: Math.ceil(T.h) + 12, label: '콤비네이션 판: 수구는 가운데, 양옆에 공 줄이 하나씩, 줄의 끝은 양옆 가운데 구멍, 8번은 쓰지 않는다', body: s,
+      cap: '수구는 판 가운데에 있고, 왼쪽과 오른쪽에 공이 두 개씩 줄지어 놓여요. 번호는 수구에서 가까운 공부터 ' + esc(m.lines[0].join('번, ') + '번') + '(왼쪽), ' + esc(m.lines[1].join('번, ') + '번') + '(오른쪽)이에요.' };
+  };
+
+  FG['f-combo-chain'] = () => {
+    const m = model('d6-02'), left = m.lines[0], right = m.lines[1];   // 실제 6단 임무의 두 줄: 왼쪽 5→2, 오른쪽 9→12
+    const prog = E.TP.progression(keyC(), right);
+    const y = 76, r = 14, px = [16, 62, 102, 142, 182, 222, 264];
+    let s = txt(140, 10, '수구는 가운데, 줄은 양쪽에 하나씩', { s: 12.5, w: 600, a: 'middle', f: K.mut });
+    s += circ(px[0], y, 12, { fill: K.pocket, stroke: K.rule, 'stroke-width': 1.4 }) + circ(px[6], y, 12, { fill: K.pocket, stroke: K.rule, 'stroke-width': 1.4 });
+    s += ball(px[1], y, left[1], r) + ball(px[2], y, left[0], r) + ball(px[3], y, 0, r, true) + ball(px[4], y, right[0], r) + ball(px[5], y, right[1], r);
+    s += line(px[1] - 18, 46, px[2] + 18, 46, { stroke: K.rule }) + txt((px[1] + px[2]) / 2, 33, '왼쪽 줄', { s: 13, w: 800, a: 'middle' });
+    s += line(px[4] - 18, 46, px[5] + 18, 46, { stroke: K.brass, 'stroke-width': 2 }) + txt((px[4] + px[5]) / 2, 33, '오른쪽 줄', { s: 13, w: 800, a: 'middle', f: K.brass });
+    [3, 4, 5, 6].forEach((k) => { s += circ(px[k], y + 28, 3.4, { fill: K.brass }); });
+    [[px[3], px[4]], [px[4], px[5]], [px[5], px[6]]].forEach((h, i) => { s += arrow(h[0] + 7, y + 28, h[1] - 8, y + 28, { c: K.brass, w: 2, h: 7 }) + tag((h[0] + h[1]) / 2, y + 48, i + 1); });
+    const items = [
+      ['수구가 ' + right[0] + '번을 맞혀요', prog[0].roman + ' · ' + prog[0].name],
+      [right[0] + '번이 ' + right[1] + '번을 맞혀요', prog[1].roman + ' · ' + prog[1].name],
+      [right[1] + '번이 구멍에 들어가요', prog[2].roman + ' · ' + prog[2].name + ' 풀려요'],
+    ];
+    items.forEach((it, i) => {
+      const yy = 150 + i * 44;
+      s += tag(20, yy, i + 1) + txt(40, yy - 8, it[0], { s: 13, w: 600 }) + txt(40, yy + 11, it[1], { s: 13.5, w: 800, f: K.brass });
+    });
+    return { t: '콤비네이션의 길', h: 150 + 3 * 44 + 4, label: '가운데 수구의 왼쪽과 오른쪽에 공 줄이 하나씩 있고, 오른쪽 줄을 따라 공이 차례로 맞으며 화음이 울리다가 구멍에서 풀리는 그림', body: s,
+      cap: '6단은 공을 하나 고르지 않고 줄을 겨눠요. 줄의 공이 차례로 맞아 가다가 마지막 공이 옆 구멍에 들어가면 풀려요. 맞은 차례가 곧 화음의 차례예요. 이 임무는 오른쪽 줄이 맞아요.' };
+  };
+
+  FG['f-circle4'] = () => {
+    const balls = [6, 2, 5], prog = E.TP.progression(keyC(), balls);
+    const bw = 58, bh = 46, gap = 14, x0 = 3, yb = 24;
+    let s = '';
+    prog.forEach((c, i) => {
+      const x = x0 + i * (bw + gap), cx = x + bw / 2, last = i === prog.length - 1;
+      s += rect(x, yb, bw, bh, { rx: 8, fill: last ? K.tone : K.panelDk, stroke: last ? K.tone : K.btnLine, 'stroke-width': 1.3 });
+      s += txt(cx, yb + 14, c.roman, { s: 12.5, w: 600, a: 'middle', f: last ? K.toneInk : K.mut }) + txt(cx, yb + 33, c.name, { s: 14, w: 800, a: 'middle', f: last ? K.toneInk : K.ink });
+      if (!last) s += arrow(x + bw + 1, yb + bh / 2, x + bw + gap - 1, yb + bh / 2, { c: K.brass, w: 1.8, h: 6 }) + txt(x + bw + gap / 2, 12, '4도', { s: 12.5, w: 700, a: 'middle', f: K.brass });
+      s += txt(cx, 88, '근음 ' + c.tones[0].name, { s: 13, w: 700, a: 'middle' });
+      s += line(cx, yb + bh + 2, cx, 78, { stroke: K.soft, 'stroke-dasharray': '2 3' });
+      if (!last) s += ball(cx, 126, balls[i], 15) + txt(cx, 154, balls[i] + '번', { s: 12.5, w: 600, a: 'middle', f: K.mut });
+      else s += circ(cx, 126, 15, { fill: K.pocket, stroke: K.rule, 'stroke-width': 1.5 }) + txt(cx, 154, '구멍', { s: 12.5, w: 600, a: 'middle', f: K.mut });
+    });
+    return { t: '근음이 4도씩 올라가요', h: 168, label: '6번, 2번, 5번 공과 구멍이 VIm7, IIm7, V7, IM7 화음에 대응하고 근음이 4도씩 오르는 그림', body: s,
+      cap: '공 번호는 도수예요. 화음이 ' + esc(prog.map((c) => c.roman).join('–')) + ' 차례로 이어지면서 근음이 4도씩 올라가고, 마지막 ' + esc(prog[prog.length - 1].roman) + ' 화음으로 풀려요. 공은 6번 → 2번 → 5번 차례예요.' };
+  };
+
+  FG['f-combo-say'] = () => {
+    const r = stackBubbles(2, [
+      { cap: '오른쪽 줄 9번 → 12번을 부르면', text: sayCall('d6-02', [9, 12], 0).text },
+      { cap: '왼쪽 줄 5번 → 2번을 부르면', text: sayCall('d6-02', [5, 2], 0).text, bar: K.avoid },
+      { cap: '다른 임무에서 4번 줄을 부르면', text: sayCall('d6-01', [4], 0).text, bar: K.avoid },
+    ]);
+    return { t: '콤비네이션 부르기', h: r.h + 4, label: '콤비네이션에서 바른 줄, 차례가 거꾸로인 줄, 화음 자리가 다른 줄을 불렀을 때 게임이 하는 말', body: r.s,
+      cap: '줄을 겨누면 주 단추가 그 줄의 공 번호로 바뀌어요. 줄이 맞지 않으면 이유를 말해 주고, 벌점은 없어요.' };
+  };
+
+  /* ================= 9장 다른 조: 눌러 보는 삽화 ③ ================= */
+  const KEYS = () => ['C'].concat(E.SEEDS.MISSIONS.filter((m) => m.stage === 7).map((m) => m.key).filter((k, i, a) => a.indexOf(k) === i && k !== 'C'));
+  LIVE['f-keys'] = {
+    init: { key: 'C' },
+    ctl: () => [{ group: 'key', label: '조 고르기', items: KEYS().map((k) => ({ v: k, text: k })) }],
+    draw: (st) => {
+      const key = E.TP.keyByName(st.key), t = E.TP.makeTable(key, 4), cx = (f) => 22 + f * 39, say = [];
+      let s = txt(8, 12, st.key + '장조의 ' + t.roman + ' 화음: ' + t.name, { s: 14, w: 800, f: K.brass });
+      for (let f = 0; f < 7; f++) {
+        const b = bl(t, f + 1);
+        s += ball(cx(f), 42, f + 1, 14) + txt(cx(f), 70, b.label, { s: 13.5, w: 800, a: 'middle', f: K.brass }) + txt(cx(f), 89, b.name, { s: 14, w: 700, a: 'middle' });
+        say.push((f + 1) + '번 ' + b.name);
+      }
+      const alts = [[2, -1], [2, 1], [4, 1], [6, -1]], alt = [];
+      alts.forEach((a, i) => {
+        const b = bl(t, a[0], a[1]), x = 6 + i * 68;
+        s += rect(x, 112, 62, 44, { rx: 7, fill: K.tens }) + txt(x + 31, 125, a[0] + '번 ' + E.TP.spinWord(a[1]), { s: 12.5, w: 600, a: 'middle', f: K.tensInk }) + txt(x + 31, 144, b.label + ' ' + b.name, { s: 13.5, w: 800, a: 'middle', f: K.tensInk });
+        alt.push(b.label + ' ' + b.name);
+      });
+      return { body: s, status: st.key + '장조 ' + t.name + ' 판: ' + say.join(' · ') + ' / 스핀: ' + alt.join(' · ') };
+    },
+  };
+  FG['f-keys'] = () => { const L = LIVE['f-keys'], d = L.draw(L.init); return { t: '조를 바꿔 보기', h: 168, label: '조를 고르면 딸림7화음 판의 음 이름과 스핀 결과가 바뀌는 그림', body: d.body, status: d.status,
+    cap: '단추로 조를 바꿔 보세요. 공 번호와 이름표(' + [1, 2, 3, 4, 5, 6, 7].map((n) => bl(tbl(4), n).label).join(', ') + ')는 그대로이고, 음 이름만 조를 따라가요. 공 아래의 파란 네 칸은 스핀을 걸었을 때 나오는 음이에요.' }; };
+
+  /* ================= 10장 치는 법 ================= */
+  FG['f-aim'] = () => {
+    const P = E.PHYS, u = 9, T = miniTable(8, 6, u), r = 9;
+    const cue = ptOf(T, P.HEAD), tgt = ptOf(T, [6.0, 6.6]), oth = ptOf(T, [2.6, 10.2]), fin = ptOf(T, [6.8, 2.2]);
+    let s = T.s;
+    s += line(cue[0], cue[1], fin[0], fin[1], { stroke: K.brass, 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+    s += ball(tgt[0], tgt[1], 4, r) + ball(oth[0], oth[1], 5, r) + ring(oth[0], oth[1], 'pick', r) + ball(cue[0], cue[1], 0, r, true);   // 공 번호가 설명 번호표(1~3)와 겹치지 않게 4번과 5번을 쓴다
+    s += touch(fin[0], fin[1]) + touch(oth[0] + 2, oth[1] + 20);
+    s += tag(fin[0] - 24, fin[1] + 2, 1) + tag(oth[0] - 2, oth[1] - 27, 2);
+    const by = 6 + T.h + 8;   // 단추는 판 바로 아래에 둔다(판 가장자리를 가리지 않게)
+    s += btn(8, by, 52, 34, '‹ 0.5°', { s: 12.5 }) + btn(64, by, 52, 34, '0.5° ›', { s: 12.5 }) + tag(130, by + 17, 3);
+    const items = ['판 위를 끌어요. 수구에서 손가락 쪽으로 겨눠요.', '공을 누르면 그 공을 골라요. 겨눔이 그 공으로 가요.', '‹ 0.5°, 0.5° › 단추로 조금씩 돌려요.'];
+    let yy = 20;
+    items.forEach((str, i) => {
+      const ls = wrap(str, 124, 13);
+      s += tag(136, yy + 2, i + 1);
+      ls.forEach((ln, k) => { s += txt(152, yy + k * 17, ln, { s: 13, w: 600 }); });
+      yy += ls.length * 17 + 14;
+    });
+    const figH = Math.round(Math.max(by + 34, yy - 8) + 6);
+    return { t: '겨누는 법', h: figH, label: '판 위를 끌어 겨누고, 공을 눌러 고르고, 작은 단추로 0.5도씩 돌리는 세 가지 방법', body: s,
+      cap: '겨누는 법은 세 가지예요. 손가락이 닿는 쪽으로 방향이 바뀌고, 단추로는 0.5°씩 미세하게 돌려요. 키보드는 13장에 있어요.' };
+  };
+
+  FG['f-assist'] = () => {
+    const P = E.PHYS, u = 9, r = 9;
+    let s = '', ly = 0;
+    [0, 1].forEach((k) => {
+      const T = miniTable(k === 0 ? 8 : 150, 6, u), cue = ptOf(T, P.HEAD), tg = ptOf(T, [5.6, 6.4]);
+      s += T.s;
+      const d = unit(cue, tg), gd = 2 * r + 2, ghost = [tg[0] - d[0] * gd, tg[1] - d[1] * gd];
+      if (k === 0) {
+        s += line(cue[0], cue[1], ghost[0], ghost[1], { stroke: K.brass, 'stroke-width': 2, 'stroke-dasharray': '5 3' }) + circ(ghost[0], ghost[1], r, { fill: 'none', stroke: K.brass, 'stroke-width': 2 });
+        s += arrow(tg[0] + d[0] * (r + 3), tg[1] + d[1] * (r + 3), tg[0] + d[0] * 46, tg[1] + d[1] * 46, { c: K.tone, w: 2 });
+      } else s += line(cue[0], cue[1], cue[0] + d[0] * 30, cue[1] + d[1] * 30, { stroke: K.brass, 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+      s += ball(tg[0], tg[1], 4, r) + ball(cue[0], cue[1], 0, r, true);
+      ly = 6 + T.h + 16;   // 이름표는 판 아래에 둔다(판 가장자리와 구멍을 가리지 않게)
+      s += txt(k === 0 ? 8 + T.w / 2 : 150 + T.w / 2, ly, k === 0 ? '보조선 켬' : '보조선 끔', { s: 13.5, w: 800, a: 'middle', f: K.brass });
+    });
+    const lg = ly + 30;
+    s += circ(20, lg, 7, { fill: 'none', stroke: K.brass, 'stroke-width': 2 }) + txt(32, lg, '수구가 닿는 자리', { s: 12.5, w: 600 }) + arrow(150, lg, 172, lg, { c: K.tone, w: 2 }) + txt(180, lg, '맞은 공의 길', { s: 12.5, w: 600 });
+    return { t: '보조선 켬과 끔', h: lg + 16, label: '보조선을 켜면 수구가 닿는 자리와 맞은 공이 가는 길이 보이고, 끄면 짧은 겨눔선만 보이는 두 판', body: s,
+      cap: '보조선을 켜면 수구가 공에 닿는 자리와 맞은 공이 굴러가는 길까지 보여요. 지도의 「보조선 켬」 단추로 켜고 꺼요.' };
+  };
+
+  FG['f-power'] = () => {
+    // 세로로 세워 쓰는 힌트 글자(게임의 .phint와 같이 글자를 위에서 아래로 쌓는다)
+    const stack = (x, y0, str, col) => { let yy = y0, o = ''; for (const ch of str) { if (ch === ' ') { yy += 6; continue; } o += txt(x, yy, ch, { s: 12.5, w: 600, a: 'middle', f: col }); yy += 14; } return o; };
+    const st = [
+      { cap: '부르기 전', gap: 0, dim: true, hint: '부른 뒤 당겨요', hc: K.mut },
+      { cap: '부른 뒤', gap: 0, hint: '당겨서 치기', hc: K.brass },
+      { cap: '당기는 중', gap: 44, num: '62' },
+      { cap: '약하게', gap: 3, num: '취소', low: true },
+    ];
+    let s = '';
+    st.forEach((c, i) => {
+      const x = 8 + i * 68, w = 60, cx = x + w / 2, top = 8, hgt = 134, by = top + 18;
+      s += rect(x, top, w, hgt, { rx: 12, fill: '#0e1a15', stroke: K.btnLine, 'stroke-width': 1.3 });
+      [0.25, 0.5, 0.75].forEach((f) => { s += rect(x + 3, top + 14 + (hgt - 40) * f, 7, 2, { fill: K.btnLine }); });
+      if (c.gap > 4) s += rect(cx - 3.5, by + 9, 7, c.gap, { rx: 2, fill: K.brass, opacity: 0.75 });
+      s += rect(cx - 3.5, by + 9 + c.gap, 7, top + hgt - 3 - (by + 9 + c.gap), { fill: c.dim ? '#7a6a52' : '#d9b27a' }) + circ(cx, by, 9, { fill: K.ivory, opacity: c.dim ? 0.6 : 1 });
+      if (c.hint) s += stack(x + w - 10, top + 32, c.hint, c.hc);
+      if (c.num) { const py = top + Math.max(18, c.gap - 17); s += rect(cx - 20, py, 40, 24, { rx: 12, fill: K.ivory }) + txt(cx, py + 12.5, c.num, { s: c.low ? 12.5 : 15, w: 800, a: 'middle', f: c.low ? '#4a4f5a' : '#141006' }); }
+      s += txt(cx, 158, c.cap, { s: 12.5, w: 600, a: 'middle', f: K.mut });
+    });
+    s += arrow(140, 176, 140, 196, { c: K.brass, w: 2 }) + txt(152, 186, '아래로 끌어요', { s: 12.5, w: 600 });
+    return { t: '세기 칸의 네 모습', h: 206, label: '세기 칸의 네 모습: 부르기 전, 부른 뒤, 큐를 당기는 중, 너무 약해서 취소', body: s,
+      cap: '공을 부른 뒤에 큐를 아래로 당겼다 놓으면 쳐요. 많이 당길수록 세게 쳐요. 숫자는 세기이고, 너무 조금 당기고 놓으면 「취소」라서 치지 않아요.' };
+  };
+
+  FG['f-cam'] = () => {
+    const P = E.PHYS, u = 6;
+    const T = miniTable(14, 8, u);
+    let s = T.s + ball(T.X(P.HEAD[0]), T.Y(P.HEAD[1]), 0, 6, true) + ball(T.X(5.2), T.Y(5.0), 3, 6, true) + ball(T.X(3.4), T.Y(8.5), 5, 6, true);
+    // 큐 뒤: 원근으로 좁아지는 판
+    s += path('M170 12L238 12L268 120L140 120Z', { fill: K.felt, stroke: K.woodLn, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+    s += circ(176, 12, 4, { fill: K.pocket }) + circ(232, 12, 4, { fill: K.pocket }) + circ(147, 120, 6, { fill: K.pocket }) + circ(262, 120, 6, { fill: K.pocket });
+    s += ball(204, 34, 5, 6, true) + ball(214, 64, 3, 8, true) + ball(204, 100, 0, 11, true);
+    s += line(204, 112, 196, 150, { stroke: '#d9b27a', 'stroke-width': 4 });
+    s += txt(52, 134, '위에서', { s: 13.5, w: 800, a: 'middle', f: K.brass }) + txt(204, 168, '큐 뒤', { s: 13.5, w: 800, a: 'middle', f: K.brass });
+    s += txt(52, 152, '판 전체가 보여요', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    s += txt(140, 188, '큐 뒤: 겨눈 방향이 앞쪽이에요', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    s += btn(28, 202, 104, 44, '', {}) + camTop(36, 211, 1, K.ink) + txt(74, 226, '위에서', { s: 12.5, w: 700, a: 'start', f: K.ink });
+    s += btn(148, 202, 104, 44, '', {}) + camCue(156, 211, 1, K.ink) + txt(194, 226, '큐 뒤', { s: 12.5, w: 700, a: 'start', f: K.ink });
+    s += txt(140, 266, '단추를 누르면 그 시점으로 바뀌어요', { s: 12.5, w: 500, a: 'middle', f: K.mut });
+    return { t: '3D 시점', h: 278, label: '3D 화면의 두 시점: 위에서 본 그림과 큐 뒤에서 본 그림, 그리고 시점 단추', body: s,
+      cap: '3D 화면에서만 시점 단추가 보여요. 단추에 적힌 글자가 누르면 가는 시점이에요. 「큐 뒤」에서는 판을 좌우로 끌면 겨눔이 돌아가요.' };
+  };
+
+  /* ================= 11장 부르기와 치기 ================= */
+  FG['f-callflow'] = () => {
+    const mx = 58, mw = 96, bx = 210, bw = 128;
+    let s = '', y = 6;
+    const A = fbox(mx, y, mw, '공을 겨눠요'); y = A.bot + 20;
+    const B = fbox(mx, y, mw, '주 단추로 부르기'); y = B.bot + 20;
+    const C = fbox(mx, y, mw, '맞는 부름인가요?', { line: K.brass, sw: 1.6 }); y = C.bot + 24;
+    const D = fbox(mx, y, mw, '큐를 당겨 쳐요'); y = D.bot + 20;
+    // 오른쪽 갈래의 상자는 왼쪽 상자와 눈높이를 맞추고, 서로 겹치지 않게 왼쪽 열의 간격을 늘린다
+    const hOf = (w, str, o) => { const q = fbox(0, 0, w, str, o); return q.bot - q.top; };
+    const t1 = '맞지 않으면 까닭을 한 줄로 알려 줘요', t2 = '두 번째에도 맞지 않으면 바른 공으로 겨눔이 옮겨져요', t3 = '다시 쳐요', t4 = '두 번 놓치면 「넣어 주기」가 나와요';
+    const R1 = fbox(bx, C.cy - hOf(bw, t1) / 2, bw, t1);
+    const R2 = fbox(bx, R1.bot + 14, bw, t2);
+    const eh = hOf(mw, '공이 들어갔나요?', { line: K.brass, sw: 1.6 });
+    y = Math.max(y, R2.bot + 14 + hOf(bw, t3) / 2 - eh / 2);
+    const Eb = fbox(mx, y, mw, '공이 들어갔나요?', { line: K.brass, sw: 1.6 }); y = Eb.bot + 24;
+    const Fb = fbox(mx, y, mw, '음이 쌓여요', { fill: K.tone, line: K.tone, ink: K.toneInk });
+    const R3 = fbox(bx, Eb.cy - hOf(bw, t3) / 2, bw, t3);
+    const R4 = fbox(bx, R3.bot + 14, bw, t4, { fill: K.brass, line: K.brass, ink: K.brassInk });
+    [A, B, C, D, Eb, Fb, R1, R2, R3, R4].forEach((b) => { s += b.s; });
+    const va = (p, q, c) => arrow(p.cx, p.bot, q.cx, q.top - 1, { c: c || K.mut, w: 1.6, h: 6 });
+    s += va(A, B) + va(B, C) + va(C, D, K.tone) + va(D, Eb) + va(Eb, Fb, K.tone);
+    s += arrow(C.r, C.cy, R1.l - 1, R1.cy, { c: K.avoid, w: 1.6, h: 6 }) + arrow(R1.cx, R1.bot, R2.cx, R2.top - 1, { c: K.mut, w: 1.6, h: 6 });
+    s += arrow(Eb.r, Eb.cy, R3.l - 1, R3.cy, { c: K.avoid, w: 1.6, h: 6 }) + arrow(R3.cx, R3.bot, R4.cx, R4.top - 1, { c: K.mut, w: 1.6, h: 6 });
+    s += txt(mx + 6, (C.bot + D.top) / 2, '맞아요', { s: 12.5, w: 700, f: K.tone }) + txt(mx + 6, (Eb.bot + Fb.top) / 2, '들어가요', { s: 12.5, w: 700, f: K.tone });
+    s += txt((C.r + R1.l) / 2, C.cy - 14, '아니요', { s: 12.5, w: 700, a: 'middle', f: K.avoid }) + txt((Eb.r + R3.l) / 2, Eb.cy - 14, '아니요', { s: 12.5, w: 700, a: 'middle', f: K.avoid });
+    return { t: '부르고 치는 순서', h: Math.ceil(Math.max(Fb.bot, R4.bot)) + 8, label: '공을 겨누고 부르고 치는 순서도. 맞지 않은 부름과 놓친 샷일 때의 갈래가 있다', body: s,
+      cap: '먼저 부르고, 맞는 부름이면 쳐요. 부름이 맞지 않아도, 공이 안 들어가도 벌점은 없어요. 놓친 샷을 다시 쳐 보고, 두 번 놓치면 게임이 대신 넣어 줄 수 있어요.' };
+  };
+
+  FG['f-main-states'] = () => {
+    const rows = [
+      ['아직 공을 고르지 않았을 때', '공을 겨눠요', false],
+      ['공을 겨눈 뒤', '3번 부르기', true],
+      ['스핀을 걸고 겨눈 뒤', '2번 ' + E.TP.spinWord(-1) + ' 부르기', true],
+      ['콤비네이션에서 줄을 겨눈 뒤', '9번→12번 부르기', true],
+      ['부른 뒤', '부른 공 3번', false],
+      ['두 번 놓친 뒤', '넣어 주기', true],
+    ];
+    let s = '';
+    rows.forEach((r, i) => {
+      const y = 4 + i * 68;   // 이름표는 아래 단추에 붙이고, 위 단추와는 떨어뜨린다
+      s += txt(8, y + 8, r[0], { s: 12.5, w: 500, f: K.mut });
+      s += btn(8, y + 18, 264, 36, r[1], { go: r[2], s: 14, w: 800 });
+    });
+    return { t: '주 단추의 말', h: 4 + rows.length * 68 - 8, label: '주 단추에 적히는 글: 공을 겨눠요, 3번 부르기, 2번 끌기 부르기, 2번→5번 부르기, 부른 공 3번, 넣어 주기', body: s,
+      cap: '주 단추는 지금 할 일을 알려 줘요. 황동색일 때 누르면 그 일을 하고, 회색일 때는 눌러도 안내 글만 나와요.' };
+  };
+
+  FG['f-miss-say'] = () => {
+    const r = stackBubbles(2, [
+      { cap: '공을 쳤는데 안 들어갔을 때', text: missSay('d1-01', [3], 0) },
+      { cap: '두 번째로 놓쳤을 때', text: missSay('d1-01', [3], 1) },
+    ]);
+    return { t: '놓쳤을 때 게임이 하는 말', h: r.h + 4, label: '공이 들어가지 않았을 때와 두 번 놓쳤을 때 게임이 하는 말', body: r.s,
+      cap: '놓쳐도 부름은 그대로 남아요. 같은 공을 다시 치면 되고, 두 번 놓친 뒤에는 주 단추가 「넣어 주기」로 바뀌어요. 넣어 주기도 그 공을 넣은 것으로 쳐요.' };
+  };
+
+  /* ================= 12장 기록과 도장 ================= */
+  FG['f-marks'] = () => {
+    const ids = E.FLOW.stageIds(1), ex = ['●', '◐', '○', '○', '○', '○'];
+    const glyph = (x, y, ch) => ch === '●' ? circ(x, y, 8, { fill: K.ink }) : ch === '○' ? circ(x, y, 7.2, { fill: 'none', stroke: K.ink, 'stroke-width': 1.8 }) : circ(x, y, 7.2, { fill: 'none', stroke: K.ink, 'stroke-width': 1.8 }) + path('M' + x + ' ' + (y - 7.2) + 'A7.2 7.2 0 0 0 ' + x + ' ' + (y + 7.2) + 'Z', { fill: K.ink });
+    let s = rect(8, 6, 264, 52, { rx: 9, fill: K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2 }) + txt(18, 22, '1단 · 3/' + ids.length + ' · ' + ex.join(''), { s: 12.5, w: 500, f: K.mut }) + txt(18, 43, E.FLOW.card(model(ids[2])), { s: 14, w: 800 });
+    s += txt(10, 80, '카드 윗줄 맨 끝 글자들이 이 단의 기록이에요', { s: 12.5, w: 500, f: K.mut });
+    [['●', '한 번에 맞혔어요'], ['◐', '까닭을 듣고 맞혔어요'], ['○', '아직 안 한 임무']].forEach((r, i) => { const y = 112 + i * 34; s += glyph(24, y, r[0]) + txt(46, y, r[1], { s: 14, w: 700 }); });
+    return { t: '기록 표시 세 가지', h: 214, label: '카드 윗줄 끝의 기록 여섯 칸과 기록 표시 세 가지: 꽉 찬 동그라미, 반쪽 동그라미, 빈 동그라미', body: s,
+      cap: '임무마다 기록이 한 칸씩 쌓여요. 처음 한 번만 기록되고, 다시 해 봐도 처음 기록이 남아요.' };
+  };
+
+  FG['f-endcard'] = () => {
+    const card = E.FLOW.card(model('d1-01'));
+    const mk = (y, mark, theory, hand) => {
+      let s = rect(8, y, 264, 108, { rx: 12, fill: K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2 });
+      s += mark === '●' ? circ(34, y + 26, 11, { fill: K.ink }) : circ(34, y + 26, 10, { fill: 'none', stroke: K.ink, 'stroke-width': 2 }) + path('M34 ' + (y + 16) + 'A10 10 0 0 0 34 ' + (y + 36) + 'Z', { fill: K.ink });
+      s += txt(54, y + 20, '임무 끝 · ' + card, { s: 13, w: 800 }) + txt(54, y + 42, theory, { s: 13, w: 600, f: K.tone }) + txt(54, y + 62, hand, { s: 13, w: 600, f: K.mut });
+      return s + btn(190, y + 76, 74, 26, '다음', { go: true, s: 12.5, w: 800 });
+    };
+    const s = mk(4, '●', '이론: 한 번에 맞혔어요', '손: 샷 1번') + mk(122, '◐', '이론: 까닭을 1번 듣고 맞혔어요', '손: 샷 2번 · 넣어 주기 1번');
+    return { t: '임무가 끝났을 때', h: 236, label: '임무가 끝나면 아래에서 올라오는 카드 두 가지. 한 번에 맞힌 경우와 까닭을 듣고 맞힌 경우', body: s,
+      cap: '끝 카드는 두 줄로 알려 줘요. 「이론」은 부름을 몇 번 듣고 맞혔는지, 「손」은 샷과 넣어 주기를 몇 번 했는지예요. 「손」은 진행에 영향이 없어요.' };
+  };
+
+  FG['f-stamp'] = () => {
+    const ST = E.SEEDS.STAGES, ids = (n) => E.FLOW.stageIds(n);
+    const rows = [[1, '●●◐●●●', true, true], [2, '●●○○○○', true, false], [3, '', false, false]];
+    let s = '';
+    rows.forEach((r, i) => {
+      const y = 4 + i * 54, st = ST[r[0] - 1];
+      s += rect(8, y, 264, 46, { rx: 9, fill: r[1] || r[2] ? K.panel : K.panelDk, stroke: K.btnLine, 'stroke-width': 1.2, 'stroke-dasharray': r[2] ? undefined : '4 3' });
+      s += txt(18, y + 14, st.n + '단 ' + st.name, { s: 13.5, w: 800, f: r[2] ? K.ink : K.mut });
+      s += txt(18, y + 33, r[2] ? r[1] : '앞 단을 마치면 열려요', { s: 12.5, w: 500, f: K.mut });
+      if (r[3]) s += rect(220, y + 22, 44, 18, { rx: 9, fill: K.brass }) + txt(242, y + 31.5, '도장', { s: 12.5, w: 800, a: 'middle', f: K.brassInk });
+    });
+    const y1 = 176;
+    s += txt(10, y1, '도장에 필요한 ● 개수', { s: 13, w: 800, f: K.brass });
+    s += txt(10, y1 + 26, '단', { s: 12.5, w: 600, f: K.mut }) + txt(10, y1 + 50, '●', { s: 12.5, w: 600, f: K.mut });
+    for (let n = 1; n <= 7; n++) { const x = 40 + (n - 1) * 34; s += rect(x, y1 + 14, 30, 48, { rx: 6, fill: 'none', stroke: K.btnLine }) + txt(x + 15, y1 + 26, String(n), { s: 13, w: 700, a: 'middle', f: K.mut }) + txt(x + 15, y1 + 50, String(E.FLOW.stampNeed(n)), { s: 14, w: 800, a: 'middle' }); }
+    return { t: '단 고르기와 도장', h: y1 + 74, label: '단 고르기 화면의 단 세 줄과 단마다 도장에 필요한 꽉 찬 동그라미 개수 표', body: s,
+      cap: '앞 단의 임무를 모두 끝내면 다음 단이 열려요. 한 단의 기록에서 ●가 표의 개수 이상이면 도장을 받아요. 도장이 없어도 다음 단은 열려요.' };
+  };
+
+  /* ================= 13장 키보드와 소리 ================= */
+  FG['f-mapsheet'] = () => {
+    const ST = E.SEEDS.STAGES;
+    let s = rect(0, 0, 280, 294, { rx: 14, fill: '#0e1015', stroke: K.btnLine, 'stroke-width': 1.2 });
+    s += txt(14, 28, '단 고르기', { s: 15, w: 800 }) + btn(204, 6, 68, 44, '', {}) + icon(ICON.book, 214, 17, 0.8, K.ink) + txt(246, 29, '룰북', { s: 12.5, w: 700, a: 'middle' });
+    s += rect(8, 58, 264, 40, { rx: 9, fill: K.panel, stroke: K.btnLine, 'stroke-width': 1.2 }) + txt(18, 78, '1단 ' + ST[0].name, { s: 13.5, w: 700 }) + txt(264, 78, '○'.repeat(E.FLOW.stageIds(1).length), { s: 12.5, w: 500, a: 'end', f: K.mut });
+    s += grp(rect(8, 104, 264, 40, { rx: 9, fill: K.panel, stroke: K.btnLine, 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }) + txt(18, 124, '2단 ' + ST[1].name, { s: 13.5, w: 700, dim: true }) + txt(264, 124, '앞 단을 마치면 열려요', { s: 12.5, w: 500, a: 'end', f: K.mut, dim: true }), { opacity: 0.6 });
+    const bw = 84, bh = 44, bx = [8, 98, 188];
+    const two = (cx, y, str) => { const ls = wrap(str, bw - 8, 12.5); return ls.map((ln, k) => txt(cx, y + bh / 2 + (k - (ls.length - 1) / 2) * 15, ln, { s: 12.5, w: 700, a: 'middle', f: '#ffffff' })).join(''); };
+    const btns = [['보조선 켬', 0, 0, 1, true], ['배경 화음 켜기', 1, 0, 2, false], ['소리 켜기', 2, 0, 3, false], ['3D 보기 켬', 0, 1, 4, true], ['기록 지우기', 1, 1, 5, false]];
+    btns.forEach((b) => { const x = bx[b[1]], y = 158 + b[2] * 52; s += rect(x, y, bw, bh, { rx: 10, fill: b[4] ? '#2e3646' : K.panel, stroke: b[4] ? K.brass : K.btnLine, 'stroke-width': 1.2 }) + two(x + bw / 2, y, b[0]) + tag(x + 6, y + 6, b[3]); });
+    s += txt(14, 274, '황동 테두리는 켜져 있다는 뜻이에요', { s: 12.5, w: 500, f: K.mut });
+    return { t: '지도 화면', h: 298, label: '지도 화면: 위에 룰북 단추, 단 목록, 아래에 설정 단추 다섯 개', body: s,
+      cap: '지도 화면이에요. 위쪽의 룰북 단추로도 이 책을 열 수 있어요. 아래 다섯 단추는 글의 번호와 짝이에요.' };
+  };
+
+  FG['f-keyboard'] = () => {
+    const rows = [
+      [['←', '→'], '겨눔을 0.5°씩 돌려요. Shift와 함께 누르면\u00a03°씩'],
+      [['↑', '↓'], '세기를 5씩 올리고 내려요'],
+      [['PgUp', 'PgDn'], '세기를 20씩 올리고 내려요'],
+      [['Tab'], '판 아래 공 목록으로 가서 공이나 줄을 골라요'],
+      [['Enter'], '주 단추: 부르기, 넣어\u00a0주기'],
+      [['Space'], '치기(부른 뒤에)'],
+      [['z', 'x', 'c'], '밀기\u00a0♯ · 중심\u00a0♮ · 끌기\u00a0♭'],
+      [['q', 'e'], '이전 공 · 다음 공 고르기'],
+      [['v', 'm'], '시점 바꾸기(3D) · 지도 열기'],
+      [['1', '…', '7'], '지도에서 단 고르기'],
+      [['Esc'], '단 소개에서 지도로'],
+    ];
+    let s = '', yTop = 4;
+    rows.forEach((r, i) => {
+      const lines = wrap(r[1], 148, 13), rh = Math.max(38, lines.length * 16 + 12), cy = yTop + rh / 2;   // 글이 길면 줄 높이를 늘린다
+      let x = 8;
+      r[0].forEach((k) => { const w = k.length > 3 ? 46 : k.length > 1 ? 38 : 30; s += keycap(x + w / 2, cy, w, k); x += w + 4; });
+      lines.forEach((ln, kk) => { s += txt(122, cy + (kk - (lines.length - 1) / 2) * 16, ln, { s: 13, w: 600 }); });
+      yTop += rh + 4;
+      if (i < rows.length - 1) { s += line(8, yTop - 2, 272, yTop - 2, { stroke: K.soft }); yTop += 4; }
+    });
+    return { t: '키보드로 하는 일', h: yTop, label: '키보드 키와 하는 일의 짝: 겨누기, 세기, 주 단추, 치기, 스핀, 공 고르기, 시점, 지도, 단 고르기', body: s,
+      cap: '손가락으로 끌기가 어려우면 키보드로 모두 할 수 있어요. 지도에서는 1~7 숫자 키로 단을 열고, 단 소개에서는 Enter 키로 시작해요.' };
+  };
+
+  FG['f-sound'] = () => {
+    const rows = [
+      ['공이 구멍에 들어가면', '그 공의 음 하나가 울려요', 'one'],
+      ['임무가 끝나면', '쌓은 음이 한꺼번에 화음으로 울려요', 'chord'],
+      ['콤비네이션에서는', '맞힌 차례대로 화음이 울리고 마지막에 풀려요', 'seq'],
+      ['어보이드를 부르면', '부딪히는 두 음이 함께 울려요', 'clash'],
+    ];
+    let s = '';
+    rows.forEach((r, i) => {
+      const y = 6 + i * 64, my = y + 26;
+      s += line(8, my, 108, my, { stroke: K.soft });
+      if (r[2] === 'one') s += circ(58, my - 2, 7, { fill: K.tone });
+      else if (r[2] === 'chord') [10, 4, -2, -8].forEach((d, k) => { s += circ(58, my + d * 2 - 4, 6.5, { fill: k < 3 ? K.tone : K.tens }); });
+      else if (r[2] === 'seq') [[24, 6], [52, 0], [80, -6]].forEach((p, k) => { s += rect(p[0], my + p[1] - 10, 22, 20, { rx: 4, fill: k === 2 ? K.tone : K.panel, stroke: k === 2 ? K.tone : K.btnLine }); });
+      else s += circ(50, my - 3, 6.5, { fill: K.tone }) + circ(66, my - 8, 6.5, { fill: 'none', stroke: K.avoid, 'stroke-width': 2, 'stroke-dasharray': '3 2' });
+      s += txt(122, y + 12, r[0], { s: 12.5, w: 600, f: K.mut });
+      wrap(r[1], 150, 13).forEach((ln, k) => { s += txt(122, y + 32 + k * 17, ln, { s: 13, w: 700 }); });
+      if (i < rows.length - 1) s += line(8, y + 60, 272, y + 60, { stroke: K.soft });
+    });
+    return { t: '소리가 나는 때', h: 6 + rows.length * 64, label: '공이 들어갈 때 음 하나, 임무가 끝날 때 화음, 콤비네이션의 화음 차례, 어보이드를 부를 때 부딪히는 두 음', body: s,
+      cap: '소리는 모두 게임이 그 자리에서 만들어서 들려줘요. 처음 한 번 화면을 누르면 소리가 켜져요. 끄고 켜는 단추는 2D 화면에서는 오른쪽 열 맨 위에, 3D 화면이나 낮은 화면에서는 지도 화면에 있어요.' };
+  };
+
+
+  /* ================= 장의 글(열세 장) =================
+   * 삽화는 F('id')로 넣고, 그 삽화를 설명하는 문장 바로 뒤에 놓는다.
+   * 음 이름·역할·카드 글·안내 글·스핀 결과는 모두 엔진에서 읽는다(손으로 적지 않는다).
+   * 조사: 음 이름·이름표·숫자 뒤에는 바로 붙이지 않고 「음」「번」을 끼운다(예: E 음이, 9음을, CM7의). */
+  function buildChapters() {
+    const TP = E.TP, FLOW = E.FLOW, ST = E.SEEDS.STAGES;
+    const cnt = (n) => FLOW.stageIds(n).length;
+    const total = ST.reduce((a, st) => a + cnt(st.n), 0);
+    const cd = (id) => '「' + esc(cardOf(id)) + '」';
+    const q = (s) => '「' + esc(s) + '」';
+    const t0 = tbl(0), tG = tbl(4);
+    const b0 = (n) => bl(t0, n);
+
+    /* ---------- 1장 ---------- */
+    chapter('c1', '한눈에', '게임 한눈에', '공 번호는 화음 안의 자리예요. 번호에 맞는 공을 구멍에 넣어서 화음을 쌓아요.',
+      P('텐션 포켓볼은 당구대 위의 공으로 화음을 쌓는 게임이에요. 공에는 번호가 있고, 그 번호는 음 이름이 아니라 <b>화음 안의 자리</b>를 뜻해요. 아래 그림처럼 1·3·5·7번 공을 구멍에 넣으면 화음의 근음, 3음, 5음, 7음이 차례로 쌓여요.')
+      + F('f-idea')
+      + P('넣은 공의 음은 그때그때 소리로 들려요. 이 게임의 문제는 맞는 공을 고르는 일이에요. 치는 일은 그 공을 구멍으로 보내는 일이고, 치는 솜씨는 진행에 영향이 없어요.')
+      + H4('한 임무의 흐름')
+      + P('게임은 임무 카드를 한 장씩 풀어 가요. 한 임무는 아래 다섯 단계로 끝나요.')
+      + F('f-loop')
+      + P('임무는 일곱 단에 모두 ' + total + '개예요. 앞 단에서 익힌 것을 뒤 단이 그대로 이어서 써요.')
+      + F('f-stages')
+      + H4('그림 읽는 법')
+      + P('이 책의 그림은 게임 화면과 같은 색과 모양을 써요. 아래 약속을 먼저 보면 편해요.')
+      + F('f-legend')
+      + NOTE('「바꿔 보기」라는 이름이 붙은 그림에는 눌러 볼 수 있는 단추가 있어요. 룰북에서 눌러 본 것은 게임 기록에 아무 영향이 없어요.'));
+
+    /* ---------- 2장 ---------- */
+    chapter('c2', '화면', '화면 읽기', '화면은 위에서 아래로 읽어요. 여섯 칸의 역할만 알면 돼요.',
+      P('폰을 세로로 들면 화면은 여섯 칸이에요. 그림의 숫자와 아래 설명의 숫자가 같아요.')
+      + F('f-anatomy')
+      + OL([
+        B('위쪽 줄') + ' 지도 단추, 임무 카드, 룰북 단추가 있어요.',
+        B('사다리') + ' 공 열다섯 개를 번호 순서로 늘어놓은 표시줄이에요.',
+        B('안내 줄') + ' 게임이 하는 말이 나와요.',
+        B('판') + ' 공이 놓인 당구대예요. 여기를 끌어서 겨눠요.',
+        B('오른쪽 열') + ' 소리나 시점, 스핀, 세기 단추가 있어요.',
+        B('아래 줄') + ' 겨눔을 조금씩 돌리는 단추 둘과 주 단추가 있어요.',
+      ])
+      + H4('위쪽 줄')
+      + P('가운데 카드가 이번 임무의 목표예요. 아랫줄의 목표 문장에는 어느 판에서 무엇을 할지가 한 문장으로 들어 있어요. 예를 들면 ' + cd('d1-01') + '처럼요.')
+      + F('f-header')
+      + P('왼쪽 지도 단추를 누르면 단을 고르는 화면이 열려요. 오른쪽 룰북 단추를 누르면 지금 보고 있는 이 책이 열려요.')
+      + H4('사다리')
+      + P('사다리는 공 열다섯 개를 번호 순서로 보여 주는 줄이에요. 누르는 단추가 아니라 지금 상태를 알려 주는 표시예요.')
+      + F('f-ladder')
+      + NOTE('어보이드는 사다리에 따로 표시되지 않아요. 어보이드를 부르면 안내 줄의 글과 소리로 알려 줘요. 자세한 것은 5장에 있어요.')
+      + H4('판')
+      + P('판은 세로로 긴 모양이고 구멍이 여섯 개예요. 흰 공인 수구는 아래쪽 점선 고리 자리에서 시작해요.')
+      + F('f-table')
+      + H4('오른쪽 열과 아래 줄')
+      + P('오른쪽 열의 맨 위 단추는 2D 화면에서는 소리, 3D 화면에서는 시점이에요. 그 아래에 스핀 칸과 세기 칸이 있어요.')
+      + F('f-side')
+      + P('아래 줄에는 겨눔을 0.5°씩 돌리는 단추 둘과, 지금 할 일을 알려 주는 넓은 주 단추가 있어요.')
+      + F('f-foot'));
+
+    /* ---------- 3장 (1단) ---------- */
+    const third = b0(3), root = b0(1);
+    chapter('c3', '번호', '공 번호는 도수', ST[0].intro[0] + ' 이름은 판이 정해요.',
+      P('공 열다섯 개는 번호가 하나 오를 때마다 음이 한 칸씩 높아져요. 1번이 근음이고, 8번은 한 옥타브 위의 근음이에요. 아래 자리표에서 세로로 같은 줄은 같은 도수예요.')
+      + F('f-grid')
+      + H4('음 이름은 글자를 세어서 정해요')
+      + P('근음의 글자를 하나로 놓고 하나, 둘, 셋 하고 세면 돼요. 근음 ' + esc(root.name) + '에서 센 셋째 글자는 ' + esc(third.name) + ' 음이니까 그것이 3음이에요. 다섯째 글자는 5음, 일곱째 글자는 7음이에요.')
+      + F('f-count')
+      + P('글자 위에 붙는 ♭이나 ♯는 판의 화음이 정해요. 그래서 같은 번호라도 판이 바뀌면 음 이름이 달라져요.')
+      + F('f-examples')
+      + H4('직접 바꿔 보기')
+      + P('아래 단추로 판을 바꿔 보세요. 공 번호는 그대로이고 이름표와 음 이름만 바뀌어요.')
+      + F('f-pick')
+      + H4('번호가 오르면 소리도 올라요')
+      + P('가로는 공 번호, 세로는 음의 높이예요. 번호가 클수록 소리가 높아요.')
+      + F('f-climb')
+      + H4('1단 임무')
+      + P('1단 임무는 자리나 음 이름을 말해 주고 맞는 번호를 고르게 해요. ' + cd('d1-01') + '는 자리를 말하고, ' + cd('d1-02') + '는 음 이름을 말해요.')
+      + P('번호가 맞지 않으면 게임이 까닭을 알려 줘요. 벌점은 없고, 다시 고르면 돼요.')
+      + F('f-first-say')
+      + NOTE('3음 자리는 3번과 10번 두 군데예요. 어느 쪽을 불러도 맞아요. 한 옥타브 위아래만 다르고 음 이름은 같아요.'));
+
+    /* ---------- 4장 (2단) ---------- */
+    chapter('c4', '텐션', '텐션', ST[1].intro[0] + ' ' + ST[1].intro[2],
+      P('7화음의 근음, 3음, 5음, 7음이 화음 음이에요. 그 사이에 놓인 2·4·6번 공은 화음에 없는 음이고, 이 음들을 <b>텐션</b>이라고 불러요.')
+      + F('f-stack')
+      + P('텐션은 이름표가 둘씩이에요. 2번과 9번은 둘 다 9음이고, 한 옥타브 떨어져 있어요. 4번과 11번, 6번과 13번도 같아요. 텐션의 이름 9음, 11음, 13음은 한 옥타브 위의 번호를 따른 이름이에요.')
+      + F('f-pairs')
+      + H4('화음 위에 얹기')
+      + P('화음 음 네 개 위에 텐션을 얹으면 ' + esc(t0.name) + '(9,13) 같은 화음이 돼요. 괄호 안의 숫자가 얹은 텐션이에요.')
+      + F('f-tower')
+      + H4('2단 임무')
+      + P('2단은 텐션을 얹는 연습이에요. ' + cd('d2-01') + '처럼 이름표로 말해 주기도 하고, ' + cd('d2-03') + '처럼 음 이름으로 말해 주기도 해요. 같은 음을 내는 공이 둘이면 어느 쪽을 불러도 맞아요.'));
+
+    /* ---------- 5장 (3단) ---------- */
+    const b4 = b0(4), cl = b4.clash;
+    chapter('c5', '어보이드', '어보이드', ST[2].intro[0] + ' ' + ST[2].intro[1],
+      P('화음 음 바로 반음 위에 텐션이 놓이면 두 음이 맞부딪혀서 탁하게 들려요. 건반에서 반음은 이웃한 두 음 사이에 검은 건반이 없는 곳, 곧 E 음과 F 음 사이, 그리고 B 음과 C 음 사이예요.')
+      + F('f-avoid-piano')
+      + P('예를 들어 ' + esc(t0.name) + '에서 4번 공은 ' + esc(b4.name) + ' 음인데, ' + esc(TP.roleKo(cl.role)) + ' ' + esc(cl.name) + '의 반음 위라서 어보이드예요.')
+      + P('어떤 텐션이 어보이드인지는 판마다 달라요. 아래 표는 게임이 계산한 값이에요.')
+      + F('f-avoid-table')
+      + H4('3단 임무')
+      + P('3단은 어보이드를 빼고 텐션을 골라 얹는 문제예요. ' + cd('d3-01') + '처럼 몇 개인지만 말해 주고, 어느 공을 고를지는 내가 정해요.')
+      + H4('어보이드를 부르면')
+      + P('어보이드를 부르면 게임이 공을 치기 전에 까닭을 알려 줘요. 벌점은 없고, 다른 공을 골라서 다시 부르면 돼요.')
+      + F('f-avoid-say')
+      + P('부딪히는 소리도 함께 들려요. 한 번 들어 보면 왜 피하는지 귀로도 알 수 있어요.'));
+
+    /* ---------- 6장 (4단) ---------- */
+    chapter('c6', '목표 화음', '목표 화음', ST[3].intro[0] + ' ' + ST[3].intro[1],
+      P('4단은 화음 하나를 통째로 만들어요. 카드가 ' + cd('d4-03') + '처럼 완성할 화음을 알려 줘요. 이름 속 괄호가 얹을 텐션이에요.')
+      + P('비어 있는 자리를 하나씩 채워요. 채우는 순서는 마음대로예요.')
+      + F('f-full-steps')
+      + P('자리를 다 채웠으면 8번 공을 불러요. 8번은 근음 자리를 채우면서 화음을 한꺼번에 울려 주는 마무리 공이에요.')
+      + F('f-eight')
+      + NOTE('자리가 덜 찼는데 8번을 부르면 게임이 어느 자리가 비었는지 알려 줘요. 벌점은 없어요.'));
+
+    /* ---------- 7장 (5단) ---------- */
+    const lab = (sp) => [2, 4, 6].map((n) => TP.ball(tG, n, sp)).filter((b) => !b.refused).map((b) => b.label + '음');
+    chapter('c7', '끌기·밀기', '끌기와 밀기', ST[4].intro[0] + ' ' + ST[4].intro[1],
+      P('5단은 수구를 치는 자리를 바꾸는 단이에요. 오른쪽 열의 스핀 칸에는 세 칸이 있어요. 위는 밀기 ♯, 가운데는 중심 ♮(제자리표), 아래는 끌기 ♭이에요.')
+      + F('f-spin-panel')
+      + P('스핀을 걸고 공을 부르면 그 공이 내는 음이 반음 바뀌어요. ' + esc(tG.name) + ' 판에서 직접 해 봐요.')
+      + F('f-spin')
+      + P('음이 바뀌는 판은 딸림7화음, 곧 V7뿐이에요. 다른 판에서는 스핀을 걸어도 음이 그대로예요.')
+      + F('f-spin-table')
+      + P('끌기는 ' + esc(lab(-1).join('과 ')) + '을, 밀기는 ' + esc(lab(1).join('과 ')) + '을 만들어요. ' + esc(ST[4].intro[2]))
+      + H4('부르기 전에 정해요')
+      + P('스핀은 부르기 전에 정해요. 부른 뒤에 스핀을 바꾸면 부름이 풀려서 다시 불러야 해요.')
+      + F('f-spin-say')
+      + H4('5단 임무')
+      + P('5단은 ' + cd('d5-01') + '처럼 바뀐 음의 이름을 말해 줘요. 반음 내린 음은 끌기로, 반음 올린 음은 밀기로 불러요. ' + cd('d5-05') + '처럼 음 이름만 말해 줄 때도 있어요.'));
+
+    /* ---------- 8장 (6단) ---------- */
+    const m62 = model('d6-02'), prog62 = FLOW.progText(m62), romans = (ln) => TP.progression(keyC(), ln).map((x) => x.roman).join(', ');
+    chapter('c8', '콤비네이션', '투파이브원 콤비네이션', ST[5].intro[0] + ' ' + ST[5].intro[1],
+      P('6단부터는 공 하나가 아니라 줄을 불러요. 수구는 판 가운데에 있고, 왼쪽과 오른쪽에 공이 줄지어 놓여요.')
+      + F('f-combo-table')
+      + P('수구가 줄의 첫 공을 맞히고, 그 공이 다음 공을 맞혀요. 그렇게 차례로 맞은 마지막 공이 옆 구멍에 들어가면 풀려요. 맞은 차례가 곧 화음의 차례예요.')
+      + F('f-combo-chain')
+      + P(cd('d6-02') + '는 ' + esc(prog62) + ' 차례예요. 공 번호가 도수이니까 오른쪽 줄 ' + esc(m62.lines[1].join('번, ') + '번') + '은 ' + esc(romans(m62.lines[1])) + ' 차례가 되어 맞아요. 왼쪽 줄 ' + esc(m62.lines[0].join('번, ') + '번') + '은 ' + esc(romans(m62.lines[0])) + ' 차례라서 거꾸로예요.')
+      + H4('근음이 4도씩 올라가요')
+      + P('투파이브원은 근음이 4도씩 올라가는 진행이에요. 앞에 한 화음이 더 붙어도 같아요.')
+      + F('f-circle4')
+      + H4('줄을 겨누고 부르기')
+      + P('줄을 겨누면 주 단추가 그 줄의 공 번호로 바뀌어요. 줄이 맞지 않으면 게임이 까닭을 말해 줘요. 벌점은 없어요.')
+      + F('f-combo-say'));
+
+    /* ---------- 9장 (7단) ---------- */
+    chapter('c9', '다른 조', '다른 조', ST[6].intro[0],
+      P('7단은 C장조가 아닌 조에서 문제가 나와요. 카드 윗줄에 조의 이름이 함께 보여요. 공 번호와 이름표는 조가 달라져도 그대로이고, 음 이름만 그 조를 따라가요.')
+      + F('f-keys')
+      + P(cd('d7-01') + '는 ' + esc(FLOW.keyWord(model('d7-01'))) + '에서 나오는 임무예요. 2번 공을 끌기로 부르는 풀이는 C장조의 ' + esc(tG.name) + ' 판과 똑같고, 나오는 음 이름만 달라요.')
+      + NOTE(esc(ST[6].intro[2]) + ' 겹표는 ♭이나 ♯가 두 개 겹친 표를 말해요.'));
+
+    /* ---------- 10장 ---------- */
+    chapter('c10', '치는 법', '치는 법', '손가락으로 겨누고, 보조선으로 길을 보고, 큐를 당겼다 놓아서 쳐요.',
+      H4('겨누기')
+      + P('판을 끌면 손가락이 닿는 쪽으로 겨눔이 돌아가요. 공을 한 번 누르면 그 공이 골라지고, 겨눔도 그 공 쪽으로 가요. 아주 조금만 돌릴 때는 아래 줄의 0.5° 단추를 눌러요.')
+      + F('f-aim')
+      + H4('보조선')
+      + P('보조선을 켜 두면 수구가 공에 닿는 자리와, 맞은 공이 굴러가는 길까지 보여요. 켜고 끄는 단추는 지도 화면에 있어요.')
+      + F('f-assist')
+      + H4('세기')
+      + P('공을 부른 뒤에 오른쪽 세기 칸에서 큐를 아래로 당겼다 놓으면 쳐요. 많이 당길수록 세게 쳐요.')
+      + F('f-power')
+      + P('너무 조금 당기고 놓으면 「취소」가 되어 치지 않아요. 그때는 안내 줄이 「세기가 약해서 치지 않았어요」 하고 알려 줘요.')
+      + H4('3D 시점')
+      + P('3D 화면에서는 시점 단추가 보여요. 단추에 적힌 글이 누르면 가는 시점이에요.')
+      + F('f-cam'));
+
+    /* ---------- 11장 ---------- */
+    chapter('c11', '부르기', '부르기와 치기', '먼저 부르고, 맞는 부름이면 쳐요. 놓쳐도 벌점은 없어요.',
+      P('이 게임은 치기 전에 부르기를 해요. 어느 공을 넣을지 먼저 말하고, 그 말이 맞을 때 쳐요. 이론이 맞았는지는 치기 전에 가려지고, 치는 일은 그다음이에요.')
+      + F('f-callflow')
+      + H4('주 단추')
+      + P('아래 줄의 넓은 단추가 주 단추예요. 단추의 글이 지금 할 일을 알려 줘요.')
+      + F('f-main-states')
+      + H4('놓쳤을 때')
+      + P('공이 들어가지 않아도 부름은 그대로 남아요. 같은 공을 다시 쳐 보면 돼요.')
+      + F('f-miss-say')
+      + P('두 번 놓치면 주 단추가 「넣어 주기」로 바뀌어요. 누르면 게임이 그 공을 넣어 주고, 임무는 이어져요.'));
+
+    /* ---------- 12장 ---------- */
+    chapter('c12', '기록', '기록과 도장', '임무가 끝나면 기록이 남아요. 도장은 한 단을 잘 마쳤다는 표시예요.',
+      P('임무를 마치면 끝 카드가 올라와요. 카드는 두 줄로 알려 줘요.')
+      + F('f-endcard')
+      + P('「이론」 줄은 부름을 몇 번 듣고 맞혔는지예요. 「손」 줄은 샷과 넣어 주기를 몇 번 했는지이고, 진행에는 영향이 없어요.')
+      + H4('기록 표시')
+      + P('임무마다 기록이 한 칸씩 쌓여요. 한 번에 맞히면 ●, 까닭을 듣고 맞히면 ◐예요.')
+      + F('f-marks')
+      + NOTE('◐인 임무는 그 단의 끝에서 한 번 더 나와요. 다시 해도 기록은 처음 것 그대로예요.')
+      + H4('단 고르기와 도장')
+      + P('지도 단추로 단 고르기 화면을 열어요. 앞 단의 임무를 모두 끝내면 다음 단이 열리고, 한 단에서 ●가 충분히 모이면 도장을 받아요.')
+      + F('f-stamp'));
+
+    /* ---------- 13장 ---------- */
+    chapter('c13', '키보드·소리', '키보드와 소리', '키보드로도 모두 할 수 있어요. 소리는 끄고도 칠 수 있어요.',
+      H4('키보드')
+      + P('손가락으로 끌기가 어려우면 키보드로 모두 할 수 있어요.')
+      + F('f-keyboard')
+      + P('Tab 키를 누르면 판 아래의 공 목록으로 가요. 목록의 단추는 평소에는 보이지 않다가 초점이 오면 판 아래에 띠로 나타나고, 고른 공에는 판에서 고리가 보여요.')
+      + H4('소리')
+      + P('소리는 모두 게임이 그 자리에서 만들어요. 소리가 나는 때는 아래와 같아요.')
+      + F('f-sound')
+      + P('소리가 켜져 있으면 지도와 첫 화면에서 라운지 음악이 깔려요. 판 안에서 「배경 화음 켜기」를 누르면 화음이 낮게 깔려요.')
+      + NOTE('소리를 끄고도 칠 수 있어요. 어느 공을 넣었는지는 사다리가, 맞는 부름인지는 안내 줄이 알려 줘요.')
+      + H4('지도 화면의 단추')
+      + P('지도 화면 아래쪽에는 설정 단추가 있어요. 그림의 번호와 아래 설명의 번호가 같아요.')
+      + F('f-mapsheet')
+      + OL([
+        B('보조선 켬·끔') + ' 겨눌 때 보조선을 보일지 정해요.',
+        B('배경 화음 켜기·끄기') + ' 임무를 푸는 동안 판 뒤로 화음을 낮게 깔아요.',
+        B('소리 켜기·끄기') + ' 소리 단추가 오른쪽 열에 없을 때, 곧 3D 화면이거나 화면이 낮을 때 여기서 켜고 꺼요.',
+        B('3D 보기 켬·끔') + ' 판을 3D 화면으로 볼지 2D 화면으로 볼지 정해요. 3D에서는 「화질」 단추도 나타나요.',
+        B('기록 지우기') + ' 누르면 「기록을 모두 지울까요?」 하고 한 번 더 물어요. 「지우기」를 눌러야 지워져요.',
+      ])
+      + H4('이 책을 쓰는 법')
+      + P('위쪽 줄의 룰북 단추나 지도 화면의 룰북 단추로 열어요. 위의 장 이름을 누르면 그 장으로 가요. 임무를 풀다가 열면 지금 단의 장에서 시작하고, 같은 단에서 다시 열면 읽던 자리에서 이어져요. 닫기 단추나 Esc 키로 닫아요.'));
+  }
+
+
+  /* ================= 책 짜기와 붙이기 ================= */
+  const strip = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // 글과 삽화를 만든다. DOM을 만지지 않는다. 반환: { nav(장 이동 칩), html(본문), figs(삽화 기록: 어느 장, 어느 문장 옆) }
+  function html(env) {
+    E = env;
+    CHAPS.length = 0; FIGLOG.length = 0;
+    buildChapters();
+    const nav = CHAPS.map((c, i) => '<button type="button" class="rbchip" data-rb-go="' + c.id + '"><span class="rbcn">' + (i + 1) + '</span><span>' + esc(c.nav) + '</span></button>').join('');
+    const body = CHAPS.map((c, i) => '<section class="rbch" id="rb-' + c.id + '" data-rb-ch="' + c.id + '" aria-labelledby="rb-' + c.id + '-t"><h3 id="rb-' + c.id + '-t"><span class="rbcn">' + (i + 1) + '장</span>' + esc(c.t) + '</h3><p class="rblead">' + esc(c.lead) + '</p>' + c.body + '</section>').join('');
+    // 삽화 바로 앞의 문장(문서와 검사에 쓴다)
+    CHAPS.forEach((c) => {
+      const re = /<figure class="rbfig" id="rb-([a-z0-9-]+)">/g;
+      let m;
+      while ((m = re.exec(c.body))) {
+        const before = c.body.slice(0, m.index), k = before.lastIndexOf('</p>'), st = k < 0 ? -1 : before.lastIndexOf('<p', k);
+        const f = FIGLOG.find((x) => x.id === m[1]);
+        if (f) f.beside = st < 0 ? '' : strip(before.slice(st, k));
+      }
+    });
+    return { nav, html: body, figs: FIGLOG.map((f) => Object.assign({}, f)), ids: CHAPS.map((c) => c.id) };
+  }
+
+  // host(본문)와 navHost(장 칩)에 글을 넣고 단추를 잇는다. scroller는 본문이 스크롤되는 칸. 반환: { go, ids, spy }
+  function mount(host, navHost, env, scroller) {
+    const r = html(env);
+    host.innerHTML = r.html;
+    navHost.innerHTML = r.nav;
+    const state = {};
+    Object.keys(LIVE).forEach((id) => { state[id] = Object.assign({}, LIVE[id].init); });
+    const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const redraw = (id) => {
+      const L = LIVE[id], fig = host.querySelector('#rb-' + id);
+      if (!L || !fig) return;
+      const d = L.draw(state[id]), svg = fig.querySelector('svg'), st = fig.querySelector('.rbstatus');
+      svg.innerHTML = d.body;
+      if (st) st.textContent = d.status || '';
+      fig.querySelectorAll('.rbtog').forEach((b) => b.setAttribute('aria-pressed', String(String(state[id][b.getAttribute('data-rb-grp')]) === b.getAttribute('data-rb-v'))));
+    };
+    host.addEventListener('click', (ev) => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.rbtog') : null;
+      if (!b || !host.contains(b)) return;
+      const id = b.getAttribute('data-rb-fig');
+      if (!LIVE[id]) return;
+      state[id][b.getAttribute('data-rb-grp')] = b.getAttribute('data-rb-v');
+      redraw(id);
+    });
+    const chips = Array.from(navHost.querySelectorAll('.rbchip'));
+    const secs = r.ids.map((id) => host.querySelector('#rb-' + id));
+    const topOf = (el) => scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    function go(id, instant) {
+      const i = r.ids.indexOf(id);
+      if (i < 0) return;
+      const top = Math.max(0, Math.round(topOf(secs[i])));
+      if (instant || reduced() || !scroller.scrollTo) scroller.scrollTop = top;
+      else scroller.scrollTo({ top, behavior: 'smooth' });
+      mark(i);
+    }
+    let curI = -1;
+    function mark(i) {
+      if (i === curI) return;
+      curI = i;
+      chips.forEach((c, k) => { if (k === i) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
+      const c = chips[i];
+      if (c) navHost.scrollLeft = Math.max(0, c.offsetLeft - (navHost.clientWidth - c.offsetWidth) / 2);
+    }
+    // 스크롤 위치에 맞는 장 칩을 밝힌다(본문 위쪽 30% 줄에 걸린 장)
+    function spy() {
+      const line = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.3;
+      let k = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= line) k = i; });
+      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) k = secs.length - 1;
+      mark(k);
+    }
+    let pend = false;
+    scroller.addEventListener('scroll', () => { if (pend) return; pend = true; (window.requestAnimationFrame || setTimeout)(() => { pend = false; spy(); }); }, { passive: true });
+    navHost.addEventListener('click', (ev) => {
+      const c = ev.target && ev.target.closest ? ev.target.closest('.rbchip') : null;
+      if (c && navHost.contains(c)) go(c.getAttribute('data-rb-go'), false);
+    });
+    return { go, spy, ids: r.ids, figs: r.figs };
+  }
+
+  return { html, mount };
+})();
+</script>
+<script>
 /* 텐션포켓볼 스파이크 2 — 앱 1/3: 저장, 오디오, 상태 */
 (() => {
 'use strict';
@@ -3826,7 +5325,7 @@ function snap() {
 const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500, late: 5 };
 const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null,
   cOff: 0, was3d: false, skipped: false, motion: false, kind: '', paint: '', stage: null, sk: '' };
-const BUILD = 'v2.2';
+const BUILD = 'v2.3';
 const TITLE_MODEL = { title: true };
 // 꼭짓점 1번, 셋째 줄 가운데 8번. dir이 +1이면 줄이 아래(+y)로, −1이면 위로 쌓인다.
 const titleRack = (apexY, dir, cueY) => {
@@ -4086,15 +5585,67 @@ function syncBalls() {
 let inertKey = '';
 const HAS_INERT = 'inert' in HTMLElement.prototype;   /* 없는 구형 브라우저는 시트가 판 전체를 덮을 때만 visibility로 감춘다(시트가 불투명이라 눈에는 같다) */
 function syncInert() {
-  const k = S.mode === 'map' || S.mode === 'intro' ? 'cover' : S.mode === 'end' ? 'end' : 'none';
+  const k = RB.open ? 'rule' : S.mode === 'map' || S.mode === 'intro' ? 'cover' : S.mode === 'end' ? 'end' : 'none';
   if (k === inertKey) return;
   inertKey = k;
-  document.querySelectorAll('.top, #ladder, #msg, #selftest, .play').forEach((el) => { el.inert = k === 'cover'; if (!HAS_INERT) el.style.visibility = k === 'cover' ? 'hidden' : ''; });
-  document.querySelectorAll('.side, .foot').forEach((el) => { el.inert = k !== 'none'; if (!HAS_INERT) el.style.visibility = k === 'cover' ? 'hidden' : ''; });
+  const all = k === 'cover' || k === 'rule';   /* 룰북이 열려 있으면 책 밖은 모두 가린다(다른 시트도) */
+  document.querySelectorAll('.top, #ladder, #msg, #selftest, .play').forEach((el) => { el.inert = all; if (!HAS_INERT) el.style.visibility = all ? 'hidden' : ''; });
+  document.querySelectorAll('.side, .foot').forEach((el) => { el.inert = k !== 'none'; if (!HAS_INERT) el.style.visibility = all ? 'hidden' : ''; });
+  document.querySelectorAll('.sheet:not(#rulebook)').forEach((el) => { el.inert = k === 'rule'; if (!HAS_INERT) el.style.visibility = k === 'rule' ? 'hidden' : ''; });
 }
+/* ---------- 룰북(v2.3) ----------
+ * 게임 위에 한 겹 더 얹는 설명서다. 게임의 상태(모드)가 아니라 겹침이어서 setState를 거치지 않는다.
+ * 열어 두는 동안 게임은 그 자리에서 기다리고(굴리는 중이던 샷은 뒤에서 끝까지 간다), 닫으면 이어진다. 저장은 건드리지 않는다.
+ * 열려 있는 동안 게임 키는 막고 Esc로 닫는다. 첫 화면에서는 열지 않는다.
+ * 단 안(소개·임무·끝 카드)에서 열면 그 단의 장으로 가고, 같은 단에서 다시 열면 읽던 자리로 돌아온다. 글과 그림은 처음 열 때 만든다. */
+const RB = { open: false, opener: null, book: null, top: 0, jumped: 0, mode: '' };
+const RB_CHAP = { 1: 'c3', 2: 'c4', 3: 'c5', 4: 'c6', 5: 'c7', 6: 'c8', 7: 'c9' };   /* 단 → 장: 번호는 도수 → 번호, 텐션 → 텐션, ... , 다른 조 → 다른 조 */
+const rbStage = () => (S.mode === 'intro' ? S.stage : (S.mode === 'play' || S.mode === 'rolling' || S.mode === 'end') && S.model ? S.model.stage : 0);
+function openRulebook(opener) {
+  if (RB.open || TITLE.on) return;
+  if (!RB.book) RB.book = RULEBOOK.mount($('rbbody'), $('rbnav'), { TP, FLOW, SEEDS, PHYS, COLORS }, $('rbscroll'));
+  RB.open = true;
+  RB.opener = opener || null;
+  RB.mode = S.mode;
+  $('rulebook').hidden = false;
+  syncInert();
+  const st = rbStage();
+  if (st && st !== RB.jumped) { RB.jumped = st; RB.book.go(RB_CHAP[st], true); }
+  else { $('rbscroll').scrollTop = RB.top; RB.book.spy(); }
+  try { $('btn-rb-close').focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+}
+function closeRulebook() {
+  if (!RB.open) return;
+  RB.top = $('rbscroll').scrollTop;
+  RB.open = false;
+  $('rulebook').hidden = true;
+  syncInert();
+  if (S.mode !== RB.mode) {   /* 열려 있는 동안 굴림이 끝나 화면이 바뀌었다: 게임이 늘 하던 대로 초점을 옮긴다 */
+    moveFocus(RB.mode, S.mode);
+    const a = document.activeElement;
+    if (a && a !== document.body && !$('rulebook').contains(a)) return;   /* 방금 숨긴 책 안에 남은 초점은 아직 정리되기 전일 뿐, 옮겨진 것이 아니다 */
+  }
+  const usable = (el) => !!el && el.isConnected && !el.closest('[inert]') && !el.closest('[hidden]');
+  const to = [RB.opener, $('btn-rule'), $('btn-map'), document.querySelector('#stages .stagebtn')].find(usable);
+  if (to) { try { to.focus({ preventScroll: true }); } catch (x) { /* 무시 */ } }
+}
+/* 열려 있는 동안의 키: Esc는 닫기, Tab은 책 안에서만 돈다. 그 밖의 키는 게임이 아니라 책이 받는다(스크롤은 브라우저가 한다) */
+function rbKey(e) {
+  if (e.key === 'Escape') { closeRulebook(); e.preventDefault(); return; }
+  if (e.key !== 'Tab') return;
+  const f = Array.from($('rulebook').querySelectorAll('button, [tabindex="0"]')).filter((el) => !el.disabled && el.offsetParent !== null);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  const wrap = e.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1);
+  if (wrap) { f[e.shiftKey ? f.length - 1 : 0].focus(); e.preventDefault(); }
+}
+$('btn-rule').addEventListener('click', () => openRulebook($('btn-rule')));
+$('btn-rule-map').addEventListener('click', () => openRulebook($('btn-rule-map')));
+$('btn-rule-intro').addEventListener('click', () => openRulebook($('btn-rule-intro')));
+$('btn-rb-close').addEventListener('click', () => closeRulebook());
 /* 시트가 열리면 시트의 첫 단추로, 임무가 시작되면 맨 위(지도 단추)로 초점을 옮긴다. 처음 페이지를 열 때는 옮기지 않는다. */
 function moveFocus(prev, next) {
-  if (prev === 'boot') return;
+  if (prev === 'boot' || RB.open) return;
   let el = null;
   if (next === 'map') el = document.querySelector('#stages .stagebtn');
   else if (next === 'intro') el = $('btn-start');
@@ -4128,6 +5679,16 @@ function renderMain() {
   $('power').setAttribute('aria-disabled', live);
   $('btn-fire').setAttribute('aria-disabled', live);
 }
+/* 위쪽 카드(룰북 단추 때문에 좁아졌다): 질문 글이 카드 높이를 넘으면 단·진행 줄을 눈에서만 감춘다. 글이나 칸 크기가 바뀔 때만 다시 잰다 */
+let cardSig = '';
+function fitCard() {
+  const c = $('card'), q = $('cq');
+  const sig = q.textContent + '|' + $('cmeta').textContent + '|' + c.clientWidth + '|' + c.clientHeight;
+  if (sig === cardSig) return;
+  cardSig = sig;
+  c.removeAttribute('data-tight');
+  if (q.scrollHeight > q.clientHeight + 1) c.setAttribute('data-tight', '1');
+}
 function renderUi() {
   const m = S.model;
   if (m) {
@@ -4158,6 +5719,7 @@ function renderUi() {
   if (ladder.getAttribute('aria-label') !== lt) ladder.setAttribute('aria-label', lt);
   renderMain();
   syncSound();
+  fitCard();
 }
 function renderMap() {
   const box = $('stages');
@@ -4388,6 +5950,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { if (titleT(performance.now()) < TTL.end) skipTitle(); else endTitle(); e.preventDefault(); }
     return;
   }
+  if (RB.open) { rbKey(e); return; }
   if (e.target && e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
   if (e.key === 'Escape' && S.mode === 'map' && !$('wipe-ask').hidden) { askWipe(false); $('btn-wipe').focus(); e.preventDefault(); return; }
   if (e.key === 'Escape' && S.mode === 'intro') { openMap(); e.preventDefault(); return; }
@@ -4425,6 +5988,7 @@ function fitCompact() {
   if (document.querySelector('.play').getBoundingClientRect().height < SHORT_H) b.setAttribute('data-short', '1'); else b.removeAttribute('data-short');
   measurePw();
   if (S.mode === 'play') renderPanel();
+  fitCard();
 }
 window.addEventListener('resize', fitCompact);
 window.addEventListener('orientationchange', fitCompact);
@@ -4521,7 +6085,7 @@ if (TEST) window.__spike = {
   speed(k) { S.speed = k; },
   ballXY(id) { return VIEW.project(id, S.balls); },
   view: () => VIEW, useView, viewPref, toggleCam, snap,
-  openMap, openIntro, beginStage,
+  openMap, openIntro, beginStage, openRulebook, closeRulebook, RB,
   openAll(v) { S.openAll = !!v; renderMap(); return S.openAll; },
 };
 })();
