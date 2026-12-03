@@ -100,10 +100,24 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 [data-view="3d"] #btn-sound{display:none}
 [data-view="3d"] #btn-sound-map{display:block}
 .note{font-size:12px;line-height:16px;color:var(--muted);margin:4px 0 0}
+/* 첫 화면(v2.1): 3D 판 위에 제목과 시작 단추를 띄운다. 클럽 나인 인트로의 시간표를 옮겼다(검은 막·글 나타남은 앱, 카메라·램프·큐는 VIEW3D) */
+.title{position:absolute;left:0;right:0;top:0;bottom:0;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 18px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(7,6,5,.95) 0%,rgba(7,6,5,.82) 24%,rgba(7,6,5,0) 52%)}
+.title[hidden]{display:none}
+.title[data-land="1"]{justify-content:center;padding-right:46%;background:linear-gradient(to right,rgba(7,6,5,.95) 0%,rgba(7,6,5,.9) 54%,rgba(7,6,5,0) 82%)}
+.veil{position:absolute;left:0;right:0;top:0;bottom:0;background:#070605;opacity:1;pointer-events:none;transition:opacity .3s ease}
+.tbox{position:relative;display:flex;flex-direction:column;gap:8px;transition:opacity .9s ease,transform .9s ease,visibility 0s}
+.tbox.pre{opacity:0;transform:translateY(10px);visibility:hidden}
+.tkick{margin:0;font-size:12px;line-height:16px;letter-spacing:.14em;color:var(--muted)}
+.title h1{margin:0;font-size:32px;line-height:38px;font-weight:800;color:var(--brass);word-break:keep-all}
+.tline{margin:0;font-size:14px;line-height:21px;color:var(--text);word-break:keep-all}
+.title .go{margin-top:6px;height:52px;font-size:16px;font-weight:700;background:var(--brass);border-color:var(--brass);color:#1a1204}
+[data-title="1"] .top,[data-title="1"] #ladder,[data-title="1"] #msg,[data-title="1"] #selftest,[data-title="1"] .side,[data-title="1"] .foot,[data-title="1"] .sheet{display:none}
+[data-title="1"] .play{grid-column:1/3;grid-row:1/3}
+@media (prefers-reduced-motion:reduce){.tbox,.veil{transition:none}}
 </style>
 <script id="three-js" async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
-<body data-mode="boot">
+<body data-mode="boot" data-title="1">
 <div id="app">
   <div class="top">
     <button class="btn" id="btn-map" type="button" aria-label="지도, 단 고르기">지도</button>
@@ -142,7 +156,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
     </div>
     <div class="sheet-row" id="map-row">
       <button class="btn" id="btn-assist" type="button" aria-pressed="true">보조선 켬</button>
-      <button class="btn" id="btn-bgm" type="button" aria-pressed="false">배경음악 켜기</button>
+      <button class="btn" id="btn-bgm" type="button" aria-pressed="false">배경 화음 켜기</button>
       <button class="btn" id="btn-sound-map" type="button" aria-pressed="false">소리 켜기</button>
       <button class="btn" id="btn-view" type="button" aria-pressed="true">3D 보기 켬</button>
       <button class="btn" id="btn-quality" type="button" hidden>화질 보통</button>
@@ -164,6 +178,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
     <div class="endline" id="end-hand"></div>
     <div class="grow"></div>
     <button class="btn go" id="btn-next" type="button">다음</button>
+  </div>
+  <div class="title" id="title" role="dialog" aria-modal="true" aria-labelledby="title-name" aria-describedby="title-line">
+    <div class="veil" id="veil"></div>
+    <div class="tbox pre" id="tbox">
+      <p class="tkick">화음을 쌓는 포켓볼</p>
+      <h1 id="title-name">텐션 포켓볼</h1>
+      <p class="tline" id="title-line">램프가 켜졌어요. 오늘은 어떤 텐션을 쌓아 볼까요?</p>
+      <button class="btn go" id="btn-title" type="button">시작</button>
+    </div>
   </div>
 </div>
 <script>
@@ -2396,6 +2419,73 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     return { pos, tgt, fov };
   }
   const aimPose = (v) => (rig.cam === 'cue' ? cuePose(v) : topPose(3 * DEG, 1));
+  /* ---------- 첫 화면(v2.1): 클럽 나인 인트로의 카메라·램프·큐 ----------
+   * 원본(main.js의 updateIntro와 updateMenuCam)의 시간표와 식을 그대로 쓰고 단위만 바꾼다.
+   * 원본은 미터 단위이고 긴 축이 x다. 판 반길이 비(8 ÷ 1.21)로 늘리고 y축으로 −90° 돌린다(원본 +x → 우리 +z, 원본 +z → 우리 −x).
+   * 다가가기 0~3.0초(smoothstep), 램프 0.4~2.2초, 큐 1.9~3.0초, 3.4초부터 판 둘레를 돈다(0.07rad/s).
+   * 원본은 가로 PC 화면 기준이다. 세로 칸에서는 화각을 넓히고, 판 폭이 화면 폭의 80%에 들어오도록 거리를 늘린다(fit ≥ 1, 안개도 같은 비로 민다).
+   * 글 상자를 가리지 않게 렌즈를 옮긴다(세로: 그림을 위로 12%, 가로: 오른쪽으로 22%). 움직임 줄이기에서는 끝 자세에 멈추고 램프는 켜 둔다. */
+  const TSC = (H / 2) / 1.21, TY0 = 0.78, BR0 = 0.028575;     // 원본 판 반길이 1.21m, 원본 판 높이 0.78m, 원본 공 반지름
+  const TCAM = { camEnd: 3.0, end: 3.4 };
+  const sm01 = (x) => ease(clamp(x, 0, 1));
+  const KEY_I = key.intensity, FOG0 = { near: scene.fog.near, far: scene.fog.far };
+  const LAMPM = [];   // 램프의 빛나는 재질(갓 안쪽·전구·빛기둥): 키 조명과 같은 곡선으로 밝힌다
+  lamp.traverse((o) => { if (o.material && o.material.isMeshBasicMaterial && !LAMPM.some((x) => x.m === o.material)) LAMPM.push({ m: o.material, c: o.material.color.clone(), op: o.material.opacity }); });
+  const lampLevel = (k) => { for (const x of LAMPM) { if (x.m.transparent) x.m.opacity = x.op * k; else x.m.color.copy(x.c).multiplyScalar(Math.max(0.02, k)); } };
+  let titleOn = false;
+  const TSHADOW = [];   // 첫 화면 동안 그림자를 끈 공 메쉬(판 바닥이 그림자를 막지 않아 낮은 각도에서 바닥에 공 그림자가 찍힌다). 끝나면 되돌린다
+  function titleFit() {
+    const a = vw / vh, fov = a >= 1.2 ? 45 : a >= 0.8 ? 52 : 58;
+    const need = ((W / 2 + C + F) / 0.8) / (Math.tan(fov / 2 * DEG) * a);
+    const e = TCAM.camEnd, rE = 2.55 + Math.sin(e * 0.045) * 0.3, yE = 1.32 + Math.sin(e * 0.1) * 0.14;   // 다가가기 끝 자세(원본 단위)
+    const dEnd = Math.hypot(rE, yE - TY0 + 0.06) * TSC;
+    return { fov, f: Math.max(1, need / dEnd), land: a >= 1.2 };
+  }
+  function titlePose(t) {
+    const fit = titleFit();
+    if (REDUCED) t = TCAM.camEnd;
+    let yaw, r, y, k;
+    if (t < TCAM.end) {
+      const e = TCAM.camEnd, yawE = e * 0.07, rE = 2.55 + Math.sin(e * 0.045) * 0.3, yE = 1.32 + Math.sin(e * 0.1) * 0.14;
+      k = sm01(t / e); yaw = yawE - 0.3 * (1 - k); r = 4.6 + (rE - 4.6) * k; y = 2.3 + (yE - 2.3) * k;
+    } else {
+      const m = TCAM.camEnd + (t - TCAM.end);
+      k = 1; yaw = m * 0.07; r = 2.55 + Math.sin(m * 0.045) * 0.3; y = 1.32 + Math.sin(m * 0.1) * 0.14;
+    }
+    const cb = BALL[0].on ? BALL[0].mesh.position : new V3(0, R, 0);
+    const tgt = new V3(cb.x * (1 - k), (BR0 - 0.02) * TSC * (1 - k) - 0.06 * TSC * k, cb.z * (1 - k));
+    const pos = new V3(-Math.sin(yaw) * r * TSC, (y - TY0) * TSC, Math.cos(yaw) * r * TSC).sub(tgt).multiplyScalar(fit.f).add(tgt);
+    return { pos, tgt, fov: fit.fov, fit };
+  }
+  function titleScene(v, tp) {
+    if (tp) {
+      if (!titleOn) for (const B of Object.values(BALL)) B.mesh.traverse((o) => { if (o.isMesh && o.castShadow) { o.castShadow = false; TSHADOW.push(o); } });
+      const lk = REDUCED ? 1 : sm01((v.title.t - 0.4) / 1.8);
+      key.intensity = KEY_I * lk; lampLevel(lk);
+      scene.fog.near = FOG0.near * tp.fit.f; scene.fog.far = FOG0.far * tp.fit.f;
+      tray.visible = false;
+      if (tp.fit.land) camera.setViewOffset(vw, vh, -0.22 * vw, 0, vw, vh); else camera.setViewOffset(vw, vh, 0, 0.12 * vh, vw, vh);
+      titleOn = true;
+    } else if (titleOn) {
+      titleOn = false;
+      key.intensity = KEY_I; lampLevel(1);
+      scene.fog.near = FOG0.near; scene.fog.far = FOG0.far;
+      tray.visible = true;
+      camera.clearViewOffset();
+      for (const o of TSHADOW) o.castShadow = true;
+      TSHADOW.length = 0;
+      cue.visible = false; rig.cut = true;
+    }
+  }
+  // 큐 끝이 화면 가장자리에서 미끄러져 들어와 큐볼 뒤에 멈춘다(원본: 0.09m + 공 반지름 뒤, 0.5m 더 뒤·0.3m 위·0.35m 옆에서 출발)
+  function titleCueStick(t) {
+    const kc = sm01((t - 1.9) / 1.1);
+    if (REDUCED || t >= TCAM.end || kc <= 0 || !BALL[0].on) return;
+    const cb = BALL[0].mesh.position, u = 1 - kc;
+    const tip = new V3(cb.x - 0.35 * TSC * u, cb.y + 0.004 * TSC + 0.3 * TSC * u, cb.z - (0.09 * TSC + R) - 0.5 * TSC * u);
+    cue.position.copy(tip); cue.lookAt(tip.clone().add(tip.clone().sub(cb)));
+    cue.material.opacity = 1; cue.visible = true;
+  }
   function wantPose(v) {
     const aiming = (v.mode === 'play' && phase === 'idle') || (phase === 'shot' && !!v.shot && v.shot.t < 0);   // 큐가 나가는 동안은 겨누던 자리
     const b = v.mode === 'end' && phase === 'idle' ? trayPose() : rig.cam === 'top' ? topPose(3 * DEG, 1) : aiming ? cuePose(v) : topPose(36 * DEG, 1.02);
@@ -2626,7 +2716,7 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     // 장면 맞추기: 새 임무 → 그 자리에 놓는다. 새 샷 → 재생. 샷이 끝남 → 떨어지는 공·나는 공을 기다렸다가 정리하고 번호를 돌린다.
     const ph0 = phase, hadRun = !!run;
     if (v.model !== lastModel) {
-      lastModel = v.model; run = null; phase = 'idle'; rig.zoom = null; flushTweens(); sync(v, false); faceNow(aimPose(v), true); rig.cut = true;
+      lastModel = v.model; run = null; phase = 'idle'; rig.zoom = null; flushTweens(); sync(v, false); faceNow(v.title ? titlePose(TCAM.camEnd) : aimPose(v), true); rig.cut = true;
     } else if (v.shot && (!run || v.shot.key !== run.key)) { startShot(v); phase = 'shot'; }
     else if (phase === 'shot' && !v.shot) { endShot(); phase = 'drain'; }
     else if (phase === 'idle' && (v.balls !== syncedBalls || v.stack !== syncedStack)) { sync(v, true); phase = 'return'; }   // 샷을 한 프레임도 못 보고 끝났을 때(느린 기기)도 정리 동작을 기다린다
@@ -2637,15 +2727,17 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     if (phase === 'face' && !tweens.length) phase = 'idle';
     if (ph0 !== phase || hadRun !== !!run) { dlog.push([Math.round(now), ph0 + '>' + phase, v.mode, v.shot ? +v.shot.t.toFixed(3) : null, tweens.length]); if (dlog.length > 80) dlog.shift(); }
     // 카메라
-    const pose = wantPose(v);
-    const k = rig.cut || REDUCED ? 1 : 1 - Math.exp(-dt * (v.mode === 'play' && phase === 'idle' ? 6 : 3.2));
+    const tp = v.title ? titlePose(v.title.t) : null, pose = tp || wantPose(v);   // 첫 화면: 인트로 자세를 그대로 쓴다(매끄럽게 따라가지 않는다)
+    const k = tp || rig.cut || REDUCED ? 1 : 1 - Math.exp(-dt * (v.mode === 'play' && phase === 'idle' ? 6 : 3.2));
     rig.pos.lerp(pose.pos, k); rig.tgt.lerp(pose.tgt, k); rig.fov += (pose.fov - rig.fov) * k; rig.cut = false;
     rig.gap = rig.pos.distanceTo(pose.pos) + rig.tgt.distanceTo(pose.tgt) + Math.abs(rig.fov - pose.fov) * 0.1;
     camera.position.copy(rig.pos); camera.lookAt(rig.tgt);
     if (Math.abs(camera.fov - rig.fov) > 0.01) { camera.fov = rig.fov; camera.updateProjectionMatrix(); }
-    const high = camera.position.y > 8.6;
+    titleScene(v, tp);
+    const high = camera.position.y > 8.6 && !tp;
     lamp.visible = !high; dust.visible = !high && dust.userData.on !== false;
     drawAim(v, now, dt);
+    if (tp) titleCueStick(v.title.t);
     // 접지 그림자
     for (let n = 0; n <= 15; n++) {
       const B = BALL[n], show = B.mesh.visible && B.mesh.position.y > -0.2 && B.mesh.position.y < 1.2 && Math.abs(B.mesh.position.z) < H / 2 + 0.5;
@@ -2728,7 +2820,8 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
       scale: d.length ? Math.min(...d) : 0, diam: d.length ? [Math.min(...d), Math.max(...d)] : [0, 0],
       ema: stats.ema, playEma: stats.playEma, calls: stats.calls, tris: stats.tris, frames: stats.frames, zooms: stats.zooms, shots: stats.shots,
       tray: tray3.stack ? ROLES.map((r) => (tray3.stack.roles[r] ? tray3.stack.roles[r].label + (tray3.stack.roles[r].n ? '#' + tray3.stack.roles[r].n : '') : '')) : [],
-      balls, reduced: REDUCED,
+      balls, reduced: REDUCED, title: titleOn, key: key.intensity, fogNear: scene.fog.near, cue: cue.visible ? +cue.material.opacity.toFixed(3) : 0,
+      camPos: [camera.position.x, camera.position.y, camera.position.z].map((x) => +x.toFixed(3)),
     };
   }
   function dispose() {
@@ -2978,6 +3071,7 @@ function onAudioState() {
   if (A.ctx.state !== 'running') stopPad();
   else if (A.padWait !== null && A.padWait === S.mid && (S.mode === 'play' || S.mode === 'rolling')) startPad();
   syncSound();
+  syncLounge();
 }
 function syncSound() {
   const on = audioRunning();
@@ -3001,6 +3095,7 @@ function unlock() {
     }
   } catch (e) { /* 소리 없이 계속한다 */ }
   syncSound();
+  syncLounge();
 }
 // 세 가지 손짓으로 잠금을 푼다. 소리 단추(옆 열과 지도 시트의 것)는 click 처리기가 맡는다(두 번 뒤집히지 않도록).
 ['click', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, (e) => { if (!(e.target && (e.target.id === 'btn-sound' || e.target.id === 'btn-sound-map'))) unlock(); }, { capture: true, passive: true }));
@@ -3089,6 +3184,171 @@ function stopPad() {
     p.src.stop(t + 0.06);
   } catch (e) { /* 이미 멈췄다 */ }
 }
+/* ---------- 라운지 음악(v2.1): 첫 화면과 지도에서만 튼다 ----------
+   투파이브원 루프(ii V I vi | ii V I I, F장조, 84bpm 스윙, 8마디)를 이론 엔진(TP)으로 만든다.
+   화음: 3음·7음 + 텐션 9·13. 어보이드는 TP.ball이 알려 주므로 빼고 5음으로 채운다. 여섯째 마디 V는 끌기(spin −1: ♭9·♭13).
+   보이싱은 근음 없는 네 음을 E3~E5 안에서 앞 화음과 가장 덜 움직이게 고른다. 베이스는 근음 → 화음 구성음 둘 → 다음 근음의 반음 옆.
+   소리: 일렉트릭 피아노(FM), 워킹 베이스, 라이드·하이햇·브러시(잡음). OfflineAudioContext로 한 번 렌더하고 끝 꼬리를 앞에 겹쳐 이음매 없이 돌린다.
+   음높이는 TP.freq(440 × 2^((m−69)/12))로만 만든다. 음원 파일은 쓰지 않는다. 렌더는 손짓 없이 미리 해 둔다(첫 화면 3.4초 또는 첫 손짓).
+   트는 때: 소리가 켜져 있고(audioRunning), 지도 화면이고(첫 화면은 지도 위에 뜬다), 페이지가 보일 때. 단을 고르면 0.6초에 걸쳐 줄여 끈다. */
+const LNG = { key: 'F', bpm: 84, degs: [1, 4, 0, 5, 1, 4, 0, 0], alt: 5, tail: 2.5, rate: 32000, rms: 0.1, level: 0.42, fadeIn: 1.2, fadeOut: 0.6, seed: 20261203 };
+// 컴핑 자리: [8분 칸(0~7, 홀수 칸은 스윙으로 2/3박 뒤), 길이(박), 세기, 1이면 다음 마디 화음을 당겨 친다]
+const LCOMP = [
+  [[3, 1.4, 0.7], [6, 0.9, 0.6]], [[1, 0.9, 0.8], [5, 1.2, 0.7]], [[0, 2.3, 0.85], [7, 1.0, 0.62, 1]], [[3, 1.5, 0.72]],
+  [[0, 1.1, 0.88], [3, 1.5, 0.7]], [[1, 0.9, 0.85], [5, 0.6, 0.75], [6, 0.8, 0.6]], [[0, 3.6, 0.82]], [[3, 1.2, 0.62], [7, 1.0, 0.7, 1]],
+];
+const LRIDE = [[0, 0.85], [2, 1], [3, 0.5], [4, 0.85], [6, 1], [7, 0.5]];
+const LS = { buf: null, busy: false, fail: false, cur: null, info: null };
+function loungeScore() {
+  const key = TP.keyByName(LNG.key);
+  const chords = LNG.degs.map((d, i) => {
+    const t = TP.makeTable(key, d);
+    const tens = [9, 13].map((n) => TP.ball(t, n, i === LNG.alt && t.dominant ? -1 : 0)).filter((b) => !b.avoid);
+    const pcs = [1, 3].map((j) => t.tonePcs[j]).concat(tens.map((b) => b.pc));
+    if (pcs.length < 4) pcs.push(t.tonePcs[2]);
+    return { t, pcs, name: t.name + (tens.length ? '(' + tens.map((b) => b.label).join(',') + ')' : '') };
+  });
+  const LO = 52, HI = 76;
+  const cand = (pc) => { const r = []; for (let m = LO; m <= HI; m++) if (TP.mod(m, 12) === pc) r.push(m); return r; };
+  const voiceOf = (pcs, prev) => {
+    let best = null, bestS = Infinity;
+    const lists = pcs.map(cand);
+    const walk = (i, acc) => {
+      if (i === lists.length) {
+        const s = acc.slice().sort((a, b) => a - b);
+        if (s[s.length - 1] - s[0] > 14 || (s[1] - s[0] < 2 && s[0] < 57)) return;   // 한 손 폭, 낮은 자리 반음 뭉침 없음
+        const center = s.reduce((a, b) => a + b, 0) / s.length;
+        const move = prev ? s.reduce((a, m) => a + Math.min(...prev.map((p) => Math.abs(p - m))), 0) : 0;
+        const sc = move + Math.abs(center - 64) * 0.6;
+        if (sc < bestS) { bestS = sc; best = s; }
+        return;
+      }
+      for (const m of lists[i]) walk(i + 1, acc.concat(m));
+    };
+    walk(0, []);
+    return best || lists.map((l) => l[0]).sort((a, b) => a - b);
+  };
+  let prev = null;
+  for (let pass = 0; pass < 2; pass++) chords.forEach((c) => { c.v = voiceOf(c.pcs, prev); prev = c.v; });   // 둘째 바퀴: 8마디 → 1마디 이음도 매끄럽게
+  const ctones = (t) => { const out = []; for (let m = 33; m <= 52; m++) if (t.tonePcs.includes(TP.mod(m, 12))) out.push(m); return out; };
+  chords.forEach((c, i) => {
+    const nx = chords[(i + 1) % chords.length];
+    const r = 36 + c.t.root.pc, r2 = 36 + nx.t.root.pc, pool = ctones(c.t).filter((m) => m !== r);
+    const b3 = pool.filter((m) => Math.abs(m - r2) >= 2).sort((a, b) => Math.abs(a - r2) - Math.abs(b - r2) || a - b)[0];
+    const mid = (r + b3) / 2;
+    const b2 = pool.filter((m) => m !== b3).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b)[0];
+    c.bass = [r, b2, b3, r2 + (b3 > r2 ? 1 : -1)];
+  });
+  return { key, chords, beat: 60 / LNG.bpm, sec: chords.length * 4 * 60 / LNG.bpm };
+}
+function renderLounge(done, fail) {
+  const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OC) { fail(); return; }
+  const T0 = performance.now(), sc = loungeScore(), beat = sc.beat, rate = LNG.rate, N = Math.ceil((sc.sec + LNG.tail) * rate);
+  let oc;
+  try { oc = new OC(1, N, rate); } catch (e) { fail(); return; }
+  const rnd = PHYS.mulberry32(LNG.seed), tt = (x) => Math.max(0, x + (rnd() - 0.5) * 0.012);   // 손맛: ±6ms 흔들되 0초보다 앞서지 않는다
+  const mix = oc.createGain(), dry = oc.createGain(), wet = oc.createGain(), conv = oc.createConvolver();
+  dry.gain.value = 1; wet.gain.value = 0.2;
+  const irN = Math.floor(rate * 1.8), ir = oc.createBuffer(1, irN, rate), ird = ir.getChannelData(0);
+  let lp = 0;
+  for (let i = 0; i < irN; i++) { lp = lp * 0.6 + (rnd() * 2 - 1) * 0.4; ird[i] = lp * Math.pow(1 - i / irN, 3.2); }   // 잔향: 고음을 깎은 감쇠 잡음
+  conv.buffer = ir;
+  mix.connect(dry); dry.connect(oc.destination); mix.connect(conv); conv.connect(wet); wet.connect(oc.destination);
+  const nb = oc.createBuffer(1, Math.floor(rate * 0.5), rate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = rnd() * 2 - 1;
+  const epF = oc.createBiquadFilter(); epF.type = 'lowpass'; epF.frequency.value = 3200; epF.Q.value = 0.5; epF.connect(mix);
+  const bsF = oc.createBiquadFilter(); bsF.type = 'lowpass'; bsF.frequency.value = 650; bsF.Q.value = 0.8; bsF.connect(mix);
+  const ep = (m, t0, dur, vel) => {   // FM 일렉트릭 피아노: 1:1 변조가 0.35초에 잦아들고, 두 옥타브 위 사인이 짧게 울린다
+    const f = TP.freq(m), v = vel * 0.2 * (1 - (m - 60) * 0.012);
+    const car = oc.createOscillator(), mod = oc.createOscillator(), tine = oc.createOscillator(), mg = oc.createGain(), tg = oc.createGain(), g = oc.createGain();
+    car.frequency.value = f; mod.frequency.value = f; tine.frequency.value = TP.freq(m + 24);
+    mg.gain.setValueAtTime(f * 1.8, t0); mg.gain.exponentialRampToValueAtTime(f * 0.25, t0 + 0.35);
+    tg.gain.setValueAtTime(0, t0); tg.gain.linearRampToValueAtTime(v * 0.35, t0 + 0.002); tg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.004); g.gain.setTargetAtTime(v * 0.5, t0 + 0.004, 0.18); g.gain.setTargetAtTime(0, t0 + dur, 0.08);
+    mod.connect(mg); mg.connect(car.frequency); car.connect(g); tine.connect(tg); tg.connect(g); g.connect(epF);
+    const end = t0 + dur + 0.6;
+    car.start(t0); mod.start(t0); tine.start(t0); car.stop(end); mod.stop(end); tine.stop(end);
+  };
+  const noise = (t0, len, type, fq, q, peak, decay, to, off) => {
+    const s = oc.createBufferSource(), fl = oc.createBiquadFilter(), g = oc.createGain();
+    s.buffer = nb; s.loop = true; fl.type = type; fl.frequency.value = fq; fl.Q.value = q;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+    s.connect(fl); fl.connect(g); g.connect(to || mix); s.start(t0, off || 0); s.stop(t0 + len);
+  };
+  const bass = (m, t0, dur, vel) => {
+    const f = TP.freq(m), o1 = oc.createOscillator(), o2 = oc.createOscillator(), g = oc.createGain();
+    o1.type = 'triangle'; o1.frequency.value = f; o2.frequency.value = f;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vel, t0 + 0.008); g.gain.setTargetAtTime(vel * 0.45, t0 + 0.008, 0.12); g.gain.setTargetAtTime(0, t0 + dur, 0.05);
+    o1.connect(g); o2.connect(g); g.connect(bsF);
+    o1.start(t0); o2.start(t0); o1.stop(t0 + dur + 0.4); o2.stop(t0 + dur + 0.4);
+    noise(t0, 0.04, 'bandpass', 1100, 1.4, vel * 0.25, 0.03, mix, rnd() * 0.3);   // 줄을 튕기는 소리
+  };
+  const swish = (t0, dur, vel) => {
+    const s = oc.createBufferSource(), fl = oc.createBiquadFilter(), g = oc.createGain();
+    s.buffer = nb; s.loop = true; fl.type = 'bandpass'; fl.frequency.value = 1800; fl.Q.value = 0.6;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vel, t0 + dur * 0.6); g.gain.linearRampToValueAtTime(0, t0 + dur);
+    s.connect(fl); fl.connect(g); g.connect(mix); s.start(t0, rnd() * 0.4); s.stop(t0 + dur + 0.02);
+  };
+  const n = sc.chords.length;
+  sc.chords.forEach((c, i) => {
+    const t0 = i * 4 * beat, at = (s) => t0 + (Math.floor(s / 2) + (s % 2 ? 2 / 3 : 0)) * beat;
+    LCOMP[i % LCOMP.length].forEach(([s, d, vel, ant]) => {
+      const vc = ant ? sc.chords[(i + 1) % n].v : c.v, ts = tt(at(s));
+      vc.forEach((m, j) => ep(m, ts + j * 0.005, d * beat, vel * (0.94 + rnd() * 0.12)));
+    });
+    c.bass.forEach((m, b) => bass(m, tt(t0 + b * beat), beat * 0.92, 0.34 * (b ? 0.86 : 1)));
+    LRIDE.forEach(([s, vel]) => noise(tt(at(s)), 0.45, 'highpass', 6200, 0.7, 0.06 * vel, 0.42, mix, rnd() * 0.05));
+    [2, 6].forEach((s) => noise(tt(at(s)), 0.06, 'bandpass', 3600, 1.2, 0.05, 0.045));
+    [0, 4].forEach((s) => swish(at(s), 1.5 * beat, 0.012));
+  });
+  const finish = (b) => {
+    const src = b.getChannelData(0), Ls = Math.round(sc.sec * rate), out = oc.createBuffer(1, Ls, rate), o = out.getChannelData(0);
+    for (let i = 0; i < Ls; i++) o[i] = src[i] + (i + Ls < src.length ? src[i + Ls] : 0);   // 끝 꼬리를 앞에 겹친다
+    let s2 = 0, pk = 0;
+    for (let i = 0; i < Ls; i++) { s2 += o[i] * o[i]; pk = Math.max(pk, Math.abs(o[i])); }
+    const rms = Math.sqrt(s2 / Ls), gn = rms > 0 ? Math.min(LNG.rms / rms, 0.9 / pk) : 0;
+    for (let i = 0; i < Ls; i++) o[i] *= gn;
+    done(out, { sec: sc.sec, rms: rms * gn, peak: pk * gn, ms: Math.round(performance.now() - T0), chords: sc.chords.map((c) => c.name), voices: sc.chords.map((c) => c.v), bass: sc.chords.map((c) => c.bass) });
+  };
+  const p = oc.startRendering();
+  if (p && p.then) p.then(finish, fail);
+  else oc.oncomplete = (e) => finish(e.renderedBuffer);
+}
+function primeLounge() {
+  if (LS.buf || LS.busy || LS.fail || !A.on) return;
+  LS.busy = true;
+  try {
+    renderLounge((buf, info) => { LS.busy = false; LS.buf = buf; LS.info = info; syncLounge(); }, () => { LS.busy = false; LS.fail = true; });
+  } catch (e) { LS.busy = false; LS.fail = true; }
+}
+const wantLounge = () => audioRunning() && S.mode === 'map' && !document.hidden;
+function syncLounge() {
+  const want = wantLounge();
+  if (want && !LS.cur) { if (LS.buf) startLounge(); else primeLounge(); }
+  else if (!want && LS.cur) stopLounge();
+}
+function startLounge() {
+  const c = A.ctx, t = c.currentTime, src = c.createBufferSource(), g = c.createGain();
+  src.buffer = LS.buf; src.loop = true;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(LNG.level, t + LNG.fadeIn);
+  src.connect(g); g.connect(A.master);
+  src.start(t);
+  LS.cur = { src, g };
+}
+function stopLounge() {
+  const p = LS.cur;
+  LS.cur = null;
+  if (!p || !A.ctx) return;
+  try {
+    const t = A.ctx.currentTime, v = p.g.gain.value;   // 지우기 전에 지금 세기를 읽는다(지운 뒤에 읽으면 0이 나와 뚝 끊긴다)
+    p.g.gain.cancelScheduledValues(t);
+    p.g.gain.setValueAtTime(v, t);
+    p.g.gain.linearRampToValueAtTime(0, t + LNG.fadeOut);
+    p.src.stop(t + LNG.fadeOut + 0.05);
+  } catch (e) { /* 이미 멈췄다 */ }
+}
+document.addEventListener('visibilitychange', () => syncLounge());
 // 줄임 계획: 구간마다 0.05초 안에 0.01로 내리고(화음 공개 구간은 0으로) 끝나면 되돌린다. 겹치는 구간은 하나로 묶는다.
 function duckPlan(items) {
   const w = items.map((x) => ({ a: x.t, b: x.t + x.len, z: x.zero ? x.t : Infinity })).sort((p, q) => p.a - q.a);
@@ -3182,6 +3442,7 @@ function setState(next) {
   S.mode = next;
   document.body.setAttribute('data-mode', next);
   renderUi();
+  syncLounge();
   moveFocus(prev, next);
   if (pendingHash !== null && next !== 'rolling') { const h = pendingHash; pendingHash = null; queueMicrotask(() => routeTo(h)); }
   else if (!routing) syncAddr(false);
@@ -3421,15 +3682,65 @@ const saveViewPref = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify
 let VIEW = null;
 let viewNote = '';   /* 3D를 켜지 못한 까닭: 지도 아래에 한 줄로 보인다 */
 function snap() {
-  const sh = S.shot;
+  const sh = S.shot, ti = TITLE.on;
   return {
-    mode: S.mode, mid: S.mid, model: S.model, balls: S.balls,
+    mode: S.mode, mid: S.mid, model: ti ? TITLE_MODEL : S.model, balls: ti ? TITLE_BALLS[VIEW && VIEW.kind === '3d' ? '3d' : '2d'] : S.balls,
     shot: sh ? { key: sh, res: sh.res, t: shotTime(sh), help: sh.help, stackAfter: sh.out.st.stack } : null,
     aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
     called: S.fst ? (S.fst.fix || S.fst.call) : null, fixing: !!(S.fst && S.fst.fix), cand: S.cand, rings: ringIds,
     table: S.model ? S.model.table : null, stack: S.fst ? S.fst.stack : null, combo: !!(S.model && S.model.ask === 'combo'),
+    title: ti ? { t: Math.max(0, titleT(performance.now())) } : null,
   };
 }
+/* ---------- 첫 화면(v2.1): 클럽 나인 인트로의 시간표 ----------
+   검은 막은 0.3초 뒤 1.1초에 걸쳐 걷히고, 글은 1.2초에 나타난다. 3.4초에 인트로가 끝나고 카메라가 판 둘레를 돈다(카메라·램프·큐는 VIEW3D가 v.title.t로 그린다).
+   시계는 3D가 준비되면(또는 2D로 정해지거나 2.5초를 기다려도 안 되면) 시작한다. 화면을 누르면 끝 장면으로 건너뛰고, 시작 단추를 누르면 지도로 간다.
+   주소가 #test나 #d1~#d7이면 건너뛴다. 움직임 줄이기에서는 끝 장면으로 바로 시작한다.
+   첫 화면은 지도(S.mode 'map') 위에 뜨는 덧판이다. 상태 전이는 바꾸지 않는다. 판에는 장식용 랙(원본 rackLayout과 같은 번호 배치)을 놓는다. */
+const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500 };
+const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null };
+const TITLE_MODEL = { title: true };
+// 꼭짓점 1번, 셋째 줄 가운데 8번. dir이 +1이면 줄이 아래(+y)로, −1이면 위로 쌓인다.
+const titleRack = (apexY, dir, cueY) => {
+  const gap = 2 * PHYS.R + 0.04, dy = gap * Math.cos(Math.PI / 6);
+  const rows = [[1], [9, 2], [10, 8, 3], [11, 4, 14, 5], [6, 12, 7, 15, 13]];
+  const out = [{ id: 0, x: PHYS.W / 2, y: cueY }];
+  rows.forEach((row, i) => row.forEach((id, j) => out.push({ id, x: PHYS.W / 2 - (j - i / 2) * gap, y: apexY + i * dy * dir })));
+  return out;
+};
+// 3D: 카메라가 랙 뒤(+z, 판 아래쪽)에서 큐볼(−z)을 본다. 2D: 위에서 내려다보므로 글 상자(아래쪽)를 피해 랙을 위쪽, 큐볼을 가운데에 둔다
+const TITLE_BALLS = { '3d': titleRack(11.6, 1, 4), '2d': titleRack(6.4, -1, 10) };
+const titleT = (now) => (TITLE.t0 === null ? -1 : (now - TITLE.t0) / 1000);
+if (!TITLE.on) { $('title').hidden = true; document.body.removeAttribute('data-title'); }
+function tickTitle(now) {
+  if (!TITLE.on) return;
+  if (TITLE.t0 === null && ((VIEW && VIEW.kind === '3d') || threeState !== 'loading' || viewPref.view === '2d' || now - TITLE.from > TTL.wait)) {
+    TITLE.t0 = now - (reduceMq && reduceMq.matches ? TTL.end * 1000 : 0);
+  }
+  const t = titleT(now);
+  const veil = t < TTL.hold ? 1 : Math.max(0, 1 - (t - TTL.hold) / TTL.fade);
+  if (veil !== TITLE.veil) { TITLE.veil = veil; $('veil').style.opacity = String(veil); }
+  if (!TITLE.shown && t >= TTL.reveal) { TITLE.shown = true; $('tbox').classList.remove('pre'); }
+  if (t >= TTL.end) primeLounge();
+  const land = host.clientWidth / Math.max(1, host.clientHeight) >= 1.2;
+  if (land !== TITLE.land) { TITLE.land = land; $('title').setAttribute('data-land', land ? '1' : '0'); }
+}
+function skipTitle() {
+  if (!TITLE.on) return;
+  const now = performance.now();
+  if (TITLE.t0 === null || titleT(now) < TTL.end) TITLE.t0 = now - TTL.end * 1000;
+}
+function endTitle() {
+  if (!TITLE.on) return;
+  TITLE.on = false;
+  $('title').hidden = true;
+  document.body.removeAttribute('data-title');
+  fitCompact();
+  syncLounge();
+  if (S.mode === 'map') { const el = document.querySelector('#stages .stagebtn'); if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } } }
+}
+$('title').addEventListener('click', (e) => { if (!(e.target && e.target.closest && e.target.closest('#btn-title'))) skipTitle(); });
+$('btn-title').addEventListener('click', () => endTitle());
 function useView(kind) {
   if (VIEW) { try { VIEW.dispose(); } catch (e) { /* 무시 */ } VIEW = null; }
   if (kind === '3d') {
@@ -3482,6 +3793,7 @@ function toggleCam() {
 }
 let lastCand = '';
 function loop() {
+  tickTitle(performance.now());
   if (S.mode === 'rolling') advance();
   tickReveal();
   if (S.mode === 'play') {
@@ -3703,7 +4015,7 @@ function renderMap() {
   $('btn-assist').setAttribute('aria-pressed', String(S.assist));
   $('btn-assist').textContent = S.assist ? '보조선 켬' : '보조선 끔';
   $('btn-bgm').setAttribute('aria-pressed', String(A.bgm));
-  $('btn-bgm').textContent = A.bgm ? '배경음악 끄기' : '배경음악 켜기';
+  $('btn-bgm').textContent = A.bgm ? '배경 화음 끄기' : '배경 화음 켜기';   // v2.1: 지도·첫 화면의 라운지 음악(소리 단추가 맡는다)과 헷갈리지 않게, 판 안에서 깔리는 화음 패드(D19)라고 부른다
   $('btn-view').setAttribute('aria-pressed', String(viewPref.view === '3d'));
   $('btn-view').textContent = viewPref.view === '3d' ? '3D 보기 켬' : '3D 보기 끔';
   const vq = VIEW && VIEW.kind === '3d' ? VIEW.quality() : null;
@@ -3837,16 +4149,23 @@ $('btn-wipe-yes').addEventListener('click', () => {
   S.stageMsg = '기록을 지웠어요.';
   renderMap();
   syncSound();
+  syncLounge();
   $('btn-wipe').focus();
 });
 const toggleSound = () => {
   if (A.on && audioRunning()) { A.on = false; cancelGroup(); stopPad(); } else { A.on = true; unlock(); }
   SAVE = STORE.setSetting(SAVE, 'sound', A.on); persist();
   syncSound();
+  syncLounge();
 };
 $('btn-sound').addEventListener('click', toggleSound);
 $('btn-sound-map').addEventListener('click', toggleSound);
 window.addEventListener('keydown', (e) => {
+  if (TITLE.on) {   // 첫 화면: Enter·스페이스만 쓴다(움직이는 중이면 끝 장면으로, 끝났으면 지도로). 시작 단추는 제 click이 맡는다
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    if (e.key === 'Enter' || e.key === ' ') { if (titleT(performance.now()) < TTL.end) skipTitle(); else endTitle(); e.preventDefault(); }
+    return;
+  }
   if (e.target && e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
   if (e.key === 'Escape' && S.mode === 'map' && !$('wipe-ask').hidden) { askWipe(false); $('btn-wipe').focus(); e.preventDefault(); return; }
   if (e.key === 'Escape' && S.mode === 'intro') { openMap(); e.preventDefault(); return; }
@@ -3906,6 +4225,7 @@ function routeTo(h) {
 window.addEventListener('hashchange', () => {
   const h = location.hash;
   if ((h === '#test') !== TEST && (h === '#test' || h === '#map' || h === '')) { location.reload(); return; }
+  if (TITLE.on && h !== wantHash()) endTitle();   // 첫 화면에서 주소로 단을 고르면 첫 화면을 닫고 따라간다
   routeTo(h);
 });
 
@@ -3932,7 +4252,7 @@ requestAnimationFrame(loop);
 
 /* 검증 훅: 시험 모드(#test)에서만 붙인다. 제품 주소에서는 만들지 않는다. */
 if (TEST) window.__spike = {
-  version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF, A, PAD, duckPlan, padMidis,
+  version: '0.3', TP, SEEDS, FLOW, PHYS, STORE, SELF, A, PAD, duckPlan, padMidis, LS, LNG, loungeScore, renderLounge, TITLE,
   info() {
     const vi = VIEW.info();
     return {
