@@ -107,13 +107,19 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .veil{position:absolute;left:0;right:0;top:0;bottom:0;background:#070605;opacity:1;pointer-events:none;transition:opacity .3s ease}
 .tbox{position:relative;display:flex;flex-direction:column;gap:8px;transition:opacity .9s ease,transform .9s ease,visibility 0s}
 .tbox.pre{opacity:0;transform:translateY(10px);visibility:hidden}
+.title:not([data-land="1"]) .tbox::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-18px;right:-18px;top:-64px;bottom:-18px;background:linear-gradient(to top,rgba(7,6,5,.9) 0,rgba(7,6,5,.78) 60%,rgba(7,6,5,0) 100%)}   /* 글 상자가 커져도 글 뒤가 어둡게 */
 .tkick{margin:0;font-size:12px;line-height:16px;letter-spacing:.14em;color:var(--muted)}
 .title h1{margin:0;font-size:32px;line-height:38px;font-weight:800;color:var(--brass);word-break:keep-all}
 .tline{margin:0;font-size:14px;line-height:21px;color:var(--text);word-break:keep-all}
 .title .go{margin-top:6px;height:52px;font-size:16px;font-weight:700;background:var(--brass);border-color:var(--brass);color:#1a1204}
+.tnote{margin:0;font-size:12px;line-height:16px;color:var(--muted);word-break:keep-all}
+.trow{display:flex;gap:8px;margin-top:6px}
+.trow .go{flex:1 1 auto;margin-top:0;min-width:0}
+.title .alt{flex:0 0 auto;min-width:96px;height:52px;padding:0 14px;font-size:14px;font-weight:700;background:transparent;border-color:var(--brass);color:var(--brass)}
+.tver{margin:0;font-size:12px;line-height:16px;color:var(--muted);text-align:center}
 [data-title="1"] .top,[data-title="1"] #ladder,[data-title="1"] #msg,[data-title="1"] #selftest,[data-title="1"] .side,[data-title="1"] .foot,[data-title="1"] .sheet{display:none}
 [data-title="1"] .play{grid-column:1/3;grid-row:1/3}
-@media (prefers-reduced-motion:reduce){.tbox,.veil{transition:none}}
+@media (prefers-reduced-motion:reduce){body:not([data-motion="1"]) .tbox,body:not([data-motion="1"]) .veil{transition:none}}
 </style>
 <script id="three-js" async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -185,7 +191,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
       <p class="tkick">화음을 쌓는 포켓볼</p>
       <h1 id="title-name">텐션 포켓볼</h1>
       <p class="tline" id="title-line">램프가 켜졌어요. 오늘은 어떤 텐션을 쌓아 볼까요?</p>
-      <button class="btn go" id="btn-title" type="button">시작</button>
+      <p class="tnote" id="title-note" role="status" hidden></p>
+      <div class="trow"><button class="btn alt" id="btn-talt" type="button" hidden></button><button class="btn go" id="btn-title" type="button">시작</button></div>
+      <p class="tver" id="title-ver" aria-hidden="true"></p>
     </div>
   </div>
 </div>
@@ -2441,9 +2449,9 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     const dEnd = Math.hypot(rE, yE - TY0 + 0.06) * TSC;
     return { fov, f: Math.max(1, need / dEnd), land: a >= 1.2 };
   }
-  function titlePose(t) {
+  function titlePose(t, mo) {
     const fit = titleFit();
-    if (REDUCED) t = TCAM.camEnd;
+    if (REDUCED && !mo) t = TCAM.camEnd;
     let yaw, r, y, k;
     if (t < TCAM.end) {
       const e = TCAM.camEnd, yawE = e * 0.07, rE = 2.55 + Math.sin(e * 0.045) * 0.3, yE = 1.32 + Math.sin(e * 0.1) * 0.14;
@@ -2460,7 +2468,7 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
   function titleScene(v, tp) {
     if (tp) {
       if (!titleOn) for (const B of Object.values(BALL)) B.mesh.traverse((o) => { if (o.isMesh && o.castShadow) { o.castShadow = false; TSHADOW.push(o); } });
-      const lk = REDUCED ? 1 : sm01((v.title.t - 0.4) / 1.8);
+      const lk = REDUCED && !v.title.motion ? 1 : sm01((v.title.t - 0.4) / 1.8);
       key.intensity = KEY_I * lk; lampLevel(lk);
       scene.fog.near = FOG0.near * tp.fit.f; scene.fog.far = FOG0.far * tp.fit.f;
       tray.visible = false;
@@ -2478,9 +2486,9 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     }
   }
   // 큐 끝이 화면 가장자리에서 미끄러져 들어와 큐볼 뒤에 멈춘다(원본: 0.09m + 공 반지름 뒤, 0.5m 더 뒤·0.3m 위·0.35m 옆에서 출발)
-  function titleCueStick(t) {
+  function titleCueStick(t, mo) {
     const kc = sm01((t - 1.9) / 1.1);
-    if (REDUCED || t >= TCAM.end || kc <= 0 || !BALL[0].on) return;
+    if ((REDUCED && !mo) || t >= TCAM.end || kc <= 0 || !BALL[0].on) return;
     const cb = BALL[0].mesh.position, u = 1 - kc;
     const tip = new V3(cb.x - 0.35 * TSC * u, cb.y + 0.004 * TSC + 0.3 * TSC * u, cb.z - (0.09 * TSC + R) - 0.5 * TSC * u);
     cue.position.copy(tip); cue.lookAt(tip.clone().add(tip.clone().sub(cb)));
@@ -2727,7 +2735,7 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     if (phase === 'face' && !tweens.length) phase = 'idle';
     if (ph0 !== phase || hadRun !== !!run) { dlog.push([Math.round(now), ph0 + '>' + phase, v.mode, v.shot ? +v.shot.t.toFixed(3) : null, tweens.length]); if (dlog.length > 80) dlog.shift(); }
     // 카메라
-    const tp = v.title ? titlePose(v.title.t) : null, pose = tp || wantPose(v);   // 첫 화면: 인트로 자세를 그대로 쓴다(매끄럽게 따라가지 않는다)
+    const tp = v.title ? titlePose(v.title.t, v.title.motion) : null, pose = tp || wantPose(v);   // 첫 화면: 인트로 자세를 그대로 쓴다(매끄럽게 따라가지 않는다)
     const k = tp || rig.cut || REDUCED ? 1 : 1 - Math.exp(-dt * (v.mode === 'play' && phase === 'idle' ? 6 : 3.2));
     rig.pos.lerp(pose.pos, k); rig.tgt.lerp(pose.tgt, k); rig.fov += (pose.fov - rig.fov) * k; rig.cut = false;
     rig.gap = rig.pos.distanceTo(pose.pos) + rig.tgt.distanceTo(pose.tgt) + Math.abs(rig.fov - pose.fov) * 0.1;
@@ -2737,7 +2745,7 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     const high = camera.position.y > 8.6 && !tp;
     lamp.visible = !high; dust.visible = !high && dust.userData.on !== false;
     drawAim(v, now, dt);
-    if (tp) titleCueStick(v.title.t);
+    if (tp) titleCueStick(v.title.t, v.title.motion);
     // 접지 그림자
     for (let n = 0; n <= 15; n++) {
       const B = BALL[n], show = B.mesh.visible && B.mesh.position.y > -0.2 && B.mesh.position.y < 1.2 && Math.abs(B.mesh.position.z) < H / 2 + 0.5;
@@ -2921,6 +2929,54 @@ const VIEW2D = (() => {
     const spinDot = mk('circle', { r: 0.11, fill: '#e0b04a' }, tbl);
     spinDot.style.display = 'none';
 
+    // 첫 화면(v2.1): 3D 인트로와 같은 시간표를 2D에서도 보여 준다(다가가기 0~3.0초, 램프 0.4~2.2초, 큐 1.9~3.0초, 3.4초부터 천천히 흔들림).
+    // 카메라는 보이는 영역(viewBox)을 좁혀 가며 다가가고, 램프는 위에 덮은 어둠을 걷어 낸다. 움직임 줄이기이면 끝 장면에 멈춘다.
+    const RMQ2 = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const VB0 = [-P.PAD - 0.2, -P.PAD - 0.2, P.W + 2 * P.PAD + 0.4, P.H + 2 * P.PAD + 0.4];
+    const poolG = mk('radialGradient', { id: 'pool', gradientUnits: 'userSpaceOnUse', cx: P.W / 2, cy: P.H / 2, r: 11 }, defs);
+    mk('stop', { offset: 0, 'stop-color': '#ffe2a8', 'stop-opacity': 0.12 }, poolG);
+    mk('stop', { offset: 0.5, 'stop-color': '#ffe2a8', 'stop-opacity': 0.02 }, poolG);
+    mk('stop', { offset: 1, 'stop-color': '#070605', 'stop-opacity': 0.6 }, poolG);
+    const fxG = mk('g', { 'pointer-events': 'none' }, tbl);
+    fxG.style.display = 'none';
+    const fadeG = mk('linearGradient', { id: 'stickfade', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);   // 막대 끝이 글 상자 쪽에서 사라진다
+    mk('stop', { offset: 0, 'stop-color': '#d9b27a', 'stop-opacity': 1 }, fadeG);
+    mk('stop', { offset: 1, 'stop-color': '#d9b27a', 'stop-opacity': 0 }, fadeG);
+    const tStick = mk('line', { stroke: 'url(#stickfade)', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, fxG);
+    const tTip = mk('line', { stroke: '#2a6fb0', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, fxG);
+    const tableBox = { x: -P.PAD, y: -P.PAD, width: P.W + 2 * P.PAD, height: P.H + 2 * P.PAD, rx: 0.55 };   // 빛과 어둠은 판 위에만 덮는다(판 밖 바탕이 뿌예지지 않게)
+    const pool = mk('rect', { ...tableBox, fill: 'url(#pool)' }, fxG);
+    const dim = mk('rect', { ...tableBox, fill: '#070605', opacity: 0 }, fxG);
+    let fxOn = false;
+    const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+    function titleFx(v) {
+      const tt = v.title;
+      if (!tt) { if (fxOn) { fxOn = false; tbl.setAttribute('viewBox', VB0.join(' ')); fxG.style.display = 'none'; } return; }
+      fxOn = true; fxG.style.display = '';
+      const still = !!(RMQ2 && RMQ2.matches) && !tt.motion, t = still ? 3.4 : tt.t;
+      const m = Math.max(0, t - 3.4), sw = still ? 0 : 1;   // 3.4초 뒤 천천히 흔들린다(3D의 판 둘레 돌기에 해당)
+      // 판을 글 상자 밖 자리(stage, 화면 px)에 맞춘다: 세로 화면은 판 위쪽(랙과 큐볼)이 글 상자 위에, 가로 화면은 판 전체가 글 상자 오른쪽에 온다.
+      const hw = Math.max(1, host.clientWidth), hh = Math.max(1, host.clientHeight), land = hw / hh >= 1.2;
+      const st = tt.stage || { x: 0, y: 0, w: hw, h: hh };
+      const rx0 = VB0[0], rx1 = VB0[0] + VB0[2], ry0 = VB0[1], ry1 = land ? VB0[1] + VB0[3] : 11.4;
+      const uFit = Math.min(st.w / (rx1 - rx0), st.h / (ry1 - ry0));
+      const u = uFit * (0.62 + 0.38 * smooth(t / 3.0)) * (1 + sw * 0.012 * Math.sin(m * 0.31));   // 화면 px per 판 단위
+      const rcx = (rx0 + rx1) / 2 + sw * 0.28 * Math.sin(m * 0.23), rcy = (ry0 + ry1) / 2 + sw * 0.2 * Math.sin(m * 0.17);
+      tbl.setAttribute('viewBox', [rcx - (st.x + st.w / 2) / u, rcy - (st.y + st.h / 2) / u, hw / u, hh / u].map((x) => x.toFixed(3)).join(' '));
+      const yb = rcy + st.h / (2 * u);   // 그림 자리 아래 끝의 판 좌표: 막대는 여기서 사라진다
+      fadeG.setAttribute('y1', (yb - 2.4).toFixed(3)); fadeG.setAttribute('y2', (yb + 0.1).toFixed(3));
+      const lk = still ? 1 : smooth((t - 0.4) / 1.8);
+      dim.setAttribute('opacity', (0.84 * (1 - lk)).toFixed(3));
+      pool.setAttribute('opacity', lk.toFixed(3));
+      const c = v.balls.find((b) => b.id === 0), kc = still ? 1 : smooth((t - 1.9) / 1.1), on = !!c && kc > 0;
+      tStick.style.display = tTip.style.display = on ? '' : 'none';
+      if (on) {
+        const pull = 0.9 + 3.6 * (1 - kc);
+        setLine(tStick, c.x, c.y + pull, c.x, c.y + pull + 9); setLine(tTip, c.x, c.y + pull, c.x, c.y + pull + 0.35);
+        tStick.setAttribute('opacity', kc.toFixed(3)); tTip.setAttribute('opacity', kc.toFixed(3));
+      }
+    }
+
     function placeBall(id, x, y, sc) {
       const n = nodes[id];
       if (sc <= 0.001) { n.style.display = 'none'; return; }
@@ -2953,6 +3009,7 @@ const VIEW2D = (() => {
       return out;
     }
     function frame(v) {
+      titleFx(v);
       const rolling = v.mode === 'rolling' && !!v.shot;
       const list = rolling ? ballsAt(v.shot.res, v.shot.t) : v.balls.map((b) => ({ id: b.id, x: b.x, y: b.y, sc: 1 }));
       const seen = {};
@@ -3689,16 +3746,19 @@ function snap() {
     aim: S.aim, power: S.power, spin: S.spin, assist: S.assist,
     called: S.fst ? (S.fst.fix || S.fst.call) : null, fixing: !!(S.fst && S.fst.fix), cand: S.cand, rings: ringIds,
     table: S.model ? S.model.table : null, stack: S.fst ? S.fst.stack : null, combo: !!(S.model && S.model.ask === 'combo'),
-    title: ti ? { t: Math.max(0, titleT(performance.now())) } : null,
+    title: ti ? { t: Math.max(0, titleT(performance.now()) - TITLE.cOff), motion: TITLE.motion, stage: TITLE.stage } : null,
   };
 }
 /* ---------- 첫 화면(v2.1): 클럽 나인 인트로의 시간표 ----------
    검은 막은 0.3초 뒤 1.1초에 걸쳐 걷히고, 글은 1.2초에 나타난다. 3.4초에 인트로가 끝나고 카메라가 판 둘레를 돈다(카메라·램프·큐는 VIEW3D가 v.title.t로 그린다).
    시계는 3D가 준비되면(또는 2D로 정해지거나 2.5초를 기다려도 안 되면) 시작한다. 화면을 누르면 끝 장면으로 건너뛰고, 시작 단추를 누르면 지도로 간다.
-   주소가 #test나 #d1~#d7이면 건너뛴다. 움직임 줄이기에서는 끝 장면으로 바로 시작한다.
+   주소가 #test나 #d1~#d7이면 건너뛴다. 움직임 줄이기에서는 끝 장면으로 바로 시작하고, 그 까닭을 글 상자에 적고 "움직임 보기"를 둔다.
+   3D가 시계보다 늦게 오면 카메라·램프·큐만 처음부터 다시 보여 준다(cOff). 3D가 없으면 2D가 같은 시간표로 움직인다(VIEW2D). 3D 보기를 꺼 둔 경우에는 "3D로 보기"를 둔다.
    첫 화면은 지도(S.mode 'map') 위에 뜨는 덧판이다. 상태 전이는 바꾸지 않는다. 판에는 장식용 랙(원본 rackLayout과 같은 번호 배치)을 놓는다. */
-const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500 };
-const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null };
+const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500, late: 5 };
+const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null,
+  cOff: 0, was3d: false, skipped: false, motion: false, kind: '', paint: '', stage: null, sk: '' };
+const BUILD = 'v2.1';
 const TITLE_MODEL = { title: true };
 // 꼭짓점 1번, 셋째 줄 가운데 8번. dir이 +1이면 줄이 아래(+y)로, −1이면 위로 쌓인다.
 const titleRack = (apexY, dir, cueY) => {
@@ -3712,22 +3772,64 @@ const titleRack = (apexY, dir, cueY) => {
 const TITLE_BALLS = { '3d': titleRack(11.6, 1, 4), '2d': titleRack(6.4, -1, 10) };
 const titleT = (now) => (TITLE.t0 === null ? -1 : (now - TITLE.t0) / 1000);
 if (!TITLE.on) { $('title').hidden = true; document.body.removeAttribute('data-title'); }
+const reducedNow = () => !!(reduceMq && reduceMq.matches) && !TITLE.motion;   // 기기 설정이 움직임 줄이기이고, 사용자가 움직임을 보겠다고 하지 않았다
+function titleKind() {
+  if (reducedNow()) return 'still';
+  if (viewPref.view === '2d') return 'off2d';
+  if (VIEW && VIEW.kind === '2d') return 'view';   // 3D를 기다리거나 못 켠 까닭은 viewNote에 있다
+  return '';
+}
+// 멈춰 보이거나 2D로 보일 때 그 까닭을 글 상자에 적는다. 바뀔 때만 DOM을 만진다.
+function paintTitle() {
+  const kind = titleKind(), vk = VIEW ? VIEW.kind : '', key = kind + '|' + vk + '|' + (kind === 'view' ? viewNote : '');
+  if (key === TITLE.paint) return;
+  TITLE.paint = key; TITLE.kind = kind;
+  const text = kind === 'still' ? '기기에서 "움직임 줄이기"가 켜져 있어 장면을 멈춰 두었어요.' : kind === 'off2d' ? '2D 보기로 설정되어 있어요.' : kind === 'view' ? (viewNote || '3D 없이 2D로 보여요.') : '';
+  $('title-note').textContent = text; $('title-note').hidden = !text;
+  const alt = $('btn-talt');
+  alt.hidden = kind !== 'still' && kind !== 'off2d';
+  alt.textContent = kind === 'still' ? '움직임 보기' : '3D로 보기';
+  alt.setAttribute('aria-label', kind === 'still' ? '인트로 움직임을 한 번 보기' : '3D 보기로 바꾸기');
+  $('title-ver').textContent = BUILD + ' · ' + (vk === '3d' ? '3D' : '2D') + (kind === 'still' ? ' · 움직임 줄이기' : '');
+}
+// 글 상자를 뺀 그림 자리(host 기준 px). 2D 인트로가 판을 이 안에 맞춘다: 세로는 글 상자 위, 가로는 글 상자 오른쪽.
+// 글 상자가 나타날 때 10px 올라오는 움직임(transform)에 흔들리지 않게 배치값(offsetTop·offsetLeft)으로 잰다.
+function titleStage() {
+  const hr = host.getBoundingClientRect(), tr = $('title').getBoundingClientRect(), tb = $('tbox');
+  const W = hr.width, H = hr.height, ox = tr.left - hr.left, oy = tr.top - hr.top;
+  if (TITLE.land) { const x0 = Math.min(W * 0.62, ox + tb.offsetLeft + tb.offsetWidth + W * 0.02); return { x: x0, y: 0, w: Math.max(1, W - x0), h: H }; }
+  return { x: 0, y: 0, w: W, h: Math.max(96, Math.min(H, oy + tb.offsetTop - 8)) };
+}
+function replayTitle() {   // 막부터 다시: 시계를 0으로 돌린다
+  TITLE.t0 = performance.now(); TITLE.cOff = 0; TITLE.skipped = false; TITLE.was3d = !!VIEW && VIEW.kind === '3d';
+  TITLE.veil = -1; TITLE.shown = false; $('tbox').classList.add('pre');
+}
 function tickTitle(now) {
   if (!TITLE.on) return;
   if (TITLE.t0 === null && ((VIEW && VIEW.kind === '3d') || threeState !== 'loading' || viewPref.view === '2d' || now - TITLE.from > TTL.wait)) {
-    TITLE.t0 = now - (reduceMq && reduceMq.matches ? TTL.end * 1000 : 0);
+    TITLE.t0 = now - (reducedNow() ? TTL.end * 1000 : 0);
   }
   const t = titleT(now);
+  // 3D가 시계보다 늦게 오면(느린 망) 카메라·램프·큐만 처음부터 다시 보여 준다. 막과 글은 그대로 둔다. 건너뛴 뒤나 움직임 줄이기에서는 하지 않는다.
+  const is3d = !!VIEW && VIEW.kind === '3d';
+  if (is3d !== TITLE.was3d) {
+    TITLE.was3d = is3d;
+    TITLE.cOff = is3d && TITLE.t0 !== null && !TITLE.skipped && !reducedNow() && t > 0.3 && t < TTL.end + TTL.late ? t : 0;
+  }
   const veil = t < TTL.hold ? 1 : Math.max(0, 1 - (t - TTL.hold) / TTL.fade);
   if (veil !== TITLE.veil) { TITLE.veil = veil; $('veil').style.opacity = String(veil); }
   if (!TITLE.shown && t >= TTL.reveal) { TITLE.shown = true; $('tbox').classList.remove('pre'); }
   if (t >= TTL.end) primeLounge();
   const land = host.clientWidth / Math.max(1, host.clientHeight) >= 1.2;
   if (land !== TITLE.land) { TITLE.land = land; $('title').setAttribute('data-land', land ? '1' : '0'); }
+  paintTitle();
+  const sk = [host.clientWidth, host.clientHeight, TITLE.land, TITLE.paint, TITLE.shown].join();
+  if (sk !== TITLE.sk) { TITLE.sk = sk; TITLE.stage = titleStage(); }
 }
 function skipTitle() {
   if (!TITLE.on) return;
   const now = performance.now();
+  TITLE.skipped = true; TITLE.cOff = 0;
   if (TITLE.t0 === null || titleT(now) < TTL.end) TITLE.t0 = now - TTL.end * 1000;
 }
 function endTitle() {
@@ -3739,8 +3841,17 @@ function endTitle() {
   syncLounge();
   if (S.mode === 'map') { const el = document.querySelector('#stages .stagebtn'); if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } } }
 }
-$('title').addEventListener('click', (e) => { if (!(e.target && e.target.closest && e.target.closest('#btn-title'))) skipTitle(); });
+$('title').addEventListener('click', (e) => { if (!(e.target && e.target.closest && e.target.closest('#btn-title,#btn-talt'))) skipTitle(); });
 $('btn-title').addEventListener('click', () => endTitle());
+$('btn-talt').addEventListener('click', () => {
+  if (!TITLE.on) return;
+  if (TITLE.kind === 'still') { TITLE.motion = true; document.body.setAttribute('data-motion', '1'); replayTitle(); }
+  else if (TITLE.kind === 'off2d') {
+    viewPref.view = '3d'; saveViewPref(); useView('3d'); renderMap();
+    if (VIEW && VIEW.kind === '3d') replayTitle();   // 3D가 아직 안 왔으면 오는 때(load)에 3D로 바뀌고, 늦게 온 3D는 처음부터 보여 준다
+  }
+  try { $('btn-title').focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+});
 function useView(kind) {
   if (VIEW) { try { VIEW.dispose(); } catch (e) { /* 무시 */ } VIEW = null; }
   if (kind === '3d') {
