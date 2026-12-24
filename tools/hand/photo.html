@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>손 에셋 사진기</title>
+<style>body{margin:0;background:#111;color:#ddd;font:15px/1.6 system-ui,sans-serif}canvas{display:block}p{margin:12px}a{color:#e0b04a}</style></head><body>
+<!-- 손 에셋을 찍는 도구. 게임의 HANDS 칸을 index.html에서 읽어 그대로 쓴다.
+     저장소 폴더에서 로컬 서버를 켜고(예: python3 -m http.server) 연다:
+       tools/hand/photo.html?job=sheet   자세 12개(300×320씩 가로로). hand_poses.png의 바탕
+       tools/hand/photo.html?job=howto   룰북 10장의 두 손 사진(480×400씩 둘). hand_howto.png의 바탕
+     그림을 오른쪽 단추로 눌러 저장한다. 화면 배율이 2인 기기에서는 두 배 크기로 찍힌다. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const JOBS = {
+  sheet: { w: 300, h: 320, lamp: [-1.5, 10, 0], exposure: 1.12, spot: 2.1, bg: '#0a0908',
+    build({ T, HANDS, scene, hands, table, cue }) {
+      const ST = HANDS.HAND_STAGE, D = Math.PI / 180, L = hands.L, R = hands.R, floor = table(0); scene.add(L.group, R.group); ST.sleeve(T, L, { len: 0.5, fade: [0.22, 0.46], bend: 0.5 }); ST.sleeve(T, R, { len: 0.4, fade: [0.16, 0.36] }); hands.material.normalScale.set(0.85, 0.85);
+      let c = null; const out = [], put = (n) => () => { const r = /^grip/.test(n), h = r ? R : L, p = h.key(n); L.group.visible = !r; R.group.visible = r; if (c) scene.remove(c); c = null; h.group.position.set(0, 0, 0); h.group.rotation.set(0, 0, 0); h.apply(p);
+        if (/^bridge/.test(n)) { const t = Math.atan((p.rest - 0.5) / 2.67); c = cue([0, 0.5, -2.67], t / D); } if (r) c = cue([0, 0, -12.2], 0); floor.position.y = r ? -2.6 : n === 'rest' ? -3 : 0; if (n === 'hover') h.group.position.y = 0.42; h.group.updateMatrixWorld(true); };
+      for (const n of ['rest', 'bridge0', 'bridge1', 'bridge2', 'bridge3', 'bridge4', 'bridge5', 'bridge6', 'hover', 'grip', 'grip_half', 'grip_open']) { const r = /^grip/.test(n); out.push({ before: put(n), pos: n === 'rest' ? [0.1, 9.5, -1.5] : r ? [-5.2, 0.6, -2.6] : [-3.6, 4.1, -5.6], tgt: n === 'rest' ? [0.1, 0, -1.5] : r ? [0, 0.55, 0] : [-0.15, 0.55, 0.35], up: n === 'rest' ? [0, 0, -1] : undefined, fov: n === 'rest' ? 27 : r ? 38 : 33 }); }
+      return out; } },
+  howto: { w: 480, h: 400, lamp: [1.5, 9, 1], exposure: 1.18, spot: 2.2, bg: '#12161d',
+    build({ T, HANDS, lin, scene, hands, table, ball, cue }) {
+      const ST = HANDS.HAND_STAGE, D = Math.PI / 180, L = hands.L, R = hands.R; scene.add(L.group, R.group); ST.sleeve(T, L, { len: 0.5, fade: [0.24, 0.46], bend: 0.5 }); ST.sleeve(T, R, { len: 0.42, fade: [0.18, 0.40] }); hands.material.normalScale.set(0.85, 0.85); hands.material.color.setRGB(0.92, 0.89, 0.87);
+      const floor = table(0), p = L.key('bridge1'), db = 3.4, tilt = Math.atan((p.rest - 0.5) / (db - 0.53)) / D; let c = null, b = null; const left = ST.bridgeHand(T, L), right = ST.gripHand(T, R), key = new T.DirectionalLight(lin('#ffe6c4'), 1.15), rim = new T.DirectionalLight(lin('#ffd9a8'), 0.55); key.position.set(-5, 5, -7); rim.position.set(5, 4, 5); scene.add(key, rim);
+      const back = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshBasicMaterial({ color: lin('#1b212b') })); scene.add(back);
+      return [{ before() { L.group.visible = true; R.group.visible = false; key.visible = rim.visible = back.visible = false; if (c) scene.remove(c); c = cue([0, 0.5, 0.95], tilt); b = ball(0, 0.5, 0); left.update({ x: 0, z: db, aim: 0, base: 0, axis: 0.5 + (db - 0.53) * Math.tan(tilt * D), r: ST.cueR(2.5), plant: 1, now: 0 }); L.group.updateMatrixWorld(true); }, pos: [3.5, 2.7, -1.7], tgt: [0.12, 0.62, 2.45], fov: 33 },
+        { before() { L.group.visible = false; R.group.visible = true; key.visible = rim.visible = back.visible = true; if (c) scene.remove(c); if (b) scene.remove(b); c = cue([0, 0, -12.2], 0); floor.visible = false; right.update({ tip: new T.Vector3(0, 0, -12.2), u: new T.Vector3(0, 0, 1), along: 12.2, pull: 0, open: 0 }); R.group.updateMatrixWorld(true); back.position.set(14, 0, 8); back.lookAt(-5.4, 1.2, -3.6); }, pos: [-5.0, 1.0, -3.4], tgt: [0, 0.72, -0.1], fov: 33 }]; } },
+};
+(async () => { try {
+  const T = THREE, lin = (h) => new T.Color(h).convertSRGBToLinear(), S = JOBS[new URLSearchParams(location.search).get('job') || 'sheet'], W = S.w, H = S.h;
+  const page = await (await fetch('../../index.html')).text(), at = page.indexOf('/* 텐션포켓볼 손 (HANDS)'); if (at < 0) throw new Error('index.html에 HANDS 칸이 없다');
+  const HANDS = new Function(page.slice(at, page.indexOf('</' + 'script>', at)) + '\nreturn HANDS;')();
+  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(devicePixelRatio); renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.setScissorTest(true);
+  const scene = new T.Scene(); scene.background = lin(S.bg); const hands = await HANDS.HAND.load(T, '../../assets/hand/');
+  scene.add(new T.HemisphereLight(lin('#8f9bb0'), lin('#1a140e'), 0.6)); const sp = new T.SpotLight(lin('#ffe2b0'), S.spot, 0, 0.95, 0.55, 1.2); sp.position.set(...S.lamp); sp.target.position.set(S.lamp[0], 0, S.lamp[2]); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.bias = -0.0005; sp.shadow.normalBias = 0.012; sp.shadow.radius = 3; sp.shadow.camera.near = 1; sp.shadow.camera.far = 30; scene.add(sp, sp.target); const d = new T.DirectionalLight(lin('#9db4d6'), 0.3); d.position.set(-4, 5, -6); scene.add(d);
+  const std = (o) => new T.MeshStandardMaterial(Object.assign({ metalness: 0, roughness: 0.6 }, o, { color: lin(o.color) })), put = (m, x, y, z) => { m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
+  const views = S.build({ T, HANDS, lin, scene, hands,
+    table(y) { const m = put(new T.Mesh(new T.PlaneGeometry(80, 80), std({ color: '#1c6a4c', roughness: 0.95 })), 0, y, 0); m.rotation.x = -Math.PI / 2; return m; },
+    ball(x, y, z) { const m = put(new T.Mesh(new T.SphereGeometry(0.5, 48, 32), std({ color: '#f2efe6', roughness: 0.22 })), x, y, z); m.castShadow = true; return m; },
+    cue(tip, tilt) { const g = new T.Group(), pts = [[0.10, 0], [0.10, 0.12], [0.104, 0.45], [0.15, 7.6], [0.165, 7.76], [0.19, 11.2], [0.2, 13.4], [0.205, 15]], col = ['#2f6fb3', '#efe8d8', '#d8b07a', '#b8913f', '#2a170d', '#141414', '#3b2111']; for (let i = 0; i < pts.length - 1; i++) { const [r0, a] = pts[i], [r1, b] = pts[i + 1], m = new T.Mesh(new T.CylinderGeometry(r1, r0, b - a, 32, 1), std({ color: col[i], roughness: 0.35 })); m.position.y = (a + b) / 2; m.castShadow = m.receiveShadow = true; g.add(m); } g.position.set(...tip); g.rotation.x = Math.PI / 2 - tilt * Math.PI / 180; scene.add(g); return g; } });
+  renderer.setSize(W * views.length, H); document.body.appendChild(renderer.domElement);
+  views.forEach((v, i) => { v.before(); const cam = new T.PerspectiveCamera(v.fov, W / H, 0.05, 200); cam.position.set(...v.pos); if (v.up) cam.up.set(...v.up); cam.lookAt(...v.tgt); renderer.setViewport(i * W, 0, W, H); renderer.setScissor(i * W, 0, W, H); renderer.render(scene, cam); });
+  window.__size = [W * views.length, H]; window.__done = true;
+} catch (e) { window.__err = String(e && e.stack || e); document.body.insertAdjacentHTML('beforeend', '<p>찍지 못했어요: ' + String(e.message || e) + '</p>'); } })();
+</script></body></html>

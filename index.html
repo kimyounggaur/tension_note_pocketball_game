@@ -281,6 +281,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
       <button class="btn" id="btn-sound-map" type="button" aria-pressed="false">소리 켜기</button>
       <button class="btn" id="btn-view" type="button" aria-pressed="true">3D 보기 켬</button>
       <button class="btn" id="btn-quality" type="button" hidden>화질 보통</button>
+      <button class="btn" id="btn-hand" type="button" aria-pressed="true" hidden>손 보기 켬</button>
       <button class="btn" id="btn-wipe" type="button">기록 지우기</button>
       <button class="btn" id="btn-open" type="button" aria-pressed="false" hidden>모든 단 열림</button>
     </div>
@@ -2026,6 +2027,235 @@ if (typeof module !== 'undefined' && module.exports) module.exports = runFlowTes
 
 </script>
 <script>
+/* 텐션포켓볼 손 (HANDS): 큐를 쥔 사람 손의 3D 모션(v2.4)
+ * hand_L.glb·hand_R.glb(그물 하나, 뼈 22개, 자세 클립)와 피부 그림을 같은 주소의 assets/hand/에서 늦게 불러와 큐에 맞춰 움직인다.
+ * 화면 층의 부품이다. 채점·물리·저장은 손을 모른다. 파일이 안 오면 손 없이 그린다. 만드는 도구: tools/hand/
+ */
+const HANDS = (() => {
+  'use strict';
+  /* HAND: hand_L.glb·hand_R.glb(그물 하나, 뼈 22개, 자세 클립 "Poses")를 읽고 자세를 섞는다. three.js r128만 쓴다. 우리 파일만 읽는 작은 읽개라서 GLTFLoader가 필요 없다 */
+  const HAND = (() => {
+    const BALL = 0.05715, U = 1 / BALL;                                      // 미터 → 게임 단위(공 지름 하나)
+    const FINGER = { thumb: 0, index: 1, middle: 2, ring: 3, little: 4 };
+    function parse(buf) {
+      const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a GLB');
+      const jl = dv.getUint32(12, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), bin = 28 + jl;
+      const TY = { 5121: Uint8Array, 5123: Uint16Array, 5126: Float32Array }, N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+      const acc = (i) => { const a = js.accessors[i], v = js.bufferViews[a.bufferView]; return new TY[a.componentType](buf.slice(bin + (v.byteOffset || 0) + (a.byteOffset || 0), bin + (v.byteOffset || 0) + v.byteLength), 0, a.count * N[a.type]); };
+      const p = js.meshes[0].primitives[0], at = p.attributes, sk = js.skins[0], an = js.animations[0];
+      const bones = sk.joints.map((n) => ({ name: js.nodes[n].name, t: js.nodes[n].translation || [0, 0, 0], node: n, parent: -1 }));
+      bones.forEach((b, i) => (js.nodes[b.node].children || []).forEach((c) => { const k = bones.findIndex((x) => x.node === c); if (k >= 0) bones[k].parent = i; }));
+      const rot = bones.map((b) => acc(an.samplers[an.channels.find((c) => c.target.node === b.node && c.target.path === 'rotation').sampler].output));
+      const poses = {};
+      an.extras.poses.forEach((e, k) => { const q = new Float32Array(bones.length * 4); rot.forEach((r, i) => { for (let c = 0; c < 4; c++) q[i * 4 + c] = r[k * 4 + c]; }); poses[e.name] = Object.assign({ q }, e); });
+      return { pos: acc(at.POSITION), nrm: acc(at.NORMAL), tan: acc(at.TANGENT), uv: acc(at.TEXCOORD_0), jnt: acc(at.JOINTS_0), wgt: acc(at.WEIGHTS_0), idx: acc(p.indices), ibm: acc(sk.inverseBindMatrices), bones, poses };
+    }
+    /* 사원수 보간(배열에서 바로) */
+    function slerp(o, oi, a, ai, b, bi, t) {
+      let bx = b[bi], by = b[bi + 1], bz = b[bi + 2], bw = b[bi + 3]; const ax = a[ai], ay = a[ai + 1], az = a[ai + 2], aw = a[ai + 3];
+      let d = ax * bx + ay * by + az * bz + aw * bw; if (d < 0) { d = -d; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+      let s0 = 1 - t, s1 = t; if (d < 0.9995) { const th = Math.acos(d), s = Math.sin(th); s0 = Math.sin((1 - t) * th) / s; s1 = Math.sin(t * th) / s; }
+      let x = ax * s0 + bx * s1, y = ay * s0 + by * s1, z = az * s0 + bz * s1, w = aw * s0 + bw * s1; const n = 1 / Math.hypot(x, y, z, w);
+      o[oi] = x * n; o[oi + 1] = y * n; o[oi + 2] = z * n; o[oi + 3] = w * n;
+    }
+    function make(T, g, material) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(g.nrm, 3)); geo.setAttribute('tangent', new T.BufferAttribute(g.tan, 4)); geo.setAttribute('uv', new T.BufferAttribute(g.uv, 2));
+      geo.setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array(g.jnt), 4)); geo.setAttribute('skinWeight', new T.BufferAttribute(g.wgt, 4, true)); geo.setIndex(new T.BufferAttribute(g.idx, 1));
+      const bones = g.bones.map((b) => { const o = new T.Bone(); o.name = b.name; o.position.fromArray(b.t); return o; }), group = new T.Group();
+      g.bones.forEach((b, i) => (b.parent < 0 ? group : bones[b.parent]).add(bones[i]));
+      const mesh = new T.SkinnedMesh(geo, material); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); group.scale.setScalar(U);
+      mesh.bind(new T.Skeleton(bones, g.bones.map((b, i) => new T.Matrix4().fromArray(g.ibm, i * 16))), new T.Matrix4());
+      const ix = {}; g.bones.forEach((b, i) => { ix[b.name] = i; }); const fin = g.bones.map((b) => { const m = /^(thumb|index|middle|ring|little|palm)(\d)$/.exec(b.name); return !m ? -1 : m[1] === 'palm' ? +m[2] - 1 : FINGER[m[1]]; });
+      const n = bones.length, elbow = new T.Vector3().fromArray(g.bones[ix.elbow].t), v = new T.Vector3(), qa = new T.Quaternion(), qb = new T.Quaternion();
+      const blank = () => ({ q: new Float32Array(n * 4), wrist: [0, 0, 0], hand: [0, 0, 0, 1], fore: [0, 0, 0, 1], rest: 0 });
+      const key = (name) => { const p = g.poses[name]; if (!p.fore) p.fore = Array.from(p.q.subarray(ix.elbow * 4, ix.elbow * 4 + 4)); return p; };
+      /* o = a에서 b로 t만큼. tf를 주면 손가락(엄지~새끼)마다 따로 섞는다 */
+      const mix = (o, a, b, t, tf) => { for (let i = 0; i < n; i++) slerp(o.q, i * 4, a.q, i * 4, b.q, i * 4, tf && fin[i] >= 0 ? tf[fin[i]] : t); for (let c = 0; c < 3; c++) o.wrist[c] = a.wrist[c] + (b.wrist[c] - a.wrist[c]) * t; slerp(o.hand, 0, a.hand, 0, b.hand, 0, t); slerp(o.fore, 0, a.fore, 0, b.fore, 0, t); o.rest = (a.rest || 0) + ((b.rest || 0) - (a.rest || 0)) * t; return o; };
+      /* 받치는 손: 홈에 얹힌 큐 축의 높이(rest, 바닥에서 공 지름 단위)에 맞는 자세. 손이 할 수 있는 범위로 자른다 */
+      const fam = Object.values(g.poses).filter((p) => /^bridge\d/.test(p.name)).sort((a, b) => a.rest - b.rest).map((p) => key(p.name));
+      const bridge = (o, rest) => { const r = Math.min(fam[fam.length - 1].rest, Math.max(fam[0].rest, rest)); let i = 0; while (i < fam.length - 2 && fam[i + 1].rest < r) i++; return mix(o, fam[i], fam[i + 1], (r - fam[i].rest) / (fam[i + 1].rest - fam[i].rest)); };
+      /* 자세를 뼈에 입힌다. 팔뚝은 손목에 매달리고 손은 제 방향을 지킨다 */
+      const apply = (p) => {
+        for (let i = 0; i < n; i++) bones[i].quaternion.fromArray(p.q, i * 4);
+        qa.fromArray(p.fore); qb.fromArray(p.hand); bones[ix.elbow].quaternion.copy(qa); bones[ix.elbow].position.copy(v.copy(elbow).applyQuaternion(qa)).add(v.fromArray(p.wrist)); bones[ix.forearm].quaternion.set(0, 0, 0, 1); bones[ix.wrist].quaternion.copy(qa.conjugate().multiply(qb));
+      };
+      return { group, mesh, bones, ix, key, mix, bridge, apply, blank, range: [fam[0].rest, fam[fam.length - 1].rest], family: fam, elbow };
+    }
+    function material(T, tex, o) {
+      const m = new T.MeshStandardMaterial(Object.assign({ map: tex.skin, normalMap: tex.normal, roughnessMap: tex.rough, roughness: 1, metalness: 0, skinning: true, vertexTangents: true }, o || {})); m.normalScale.set(1, 1); return m;
+    }
+    /* 파일 다섯 개를 받는다. three.js가 없어도 되니 먼저 시작해 둘 수 있다(한 번만 받고, 실패하면 다음에 다시 받는다) */
+    const got = {}, file = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); });
+    const image = (u) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(u)); im.src = u; });
+    function warm(base) { if (!got[base]) { got[base] = Promise.all([file(base + 'hand_L.glb'), file(base + 'hand_R.glb'), image(base + 'hand_skin.png'), image(base + 'hand_normal.png'), image(base + 'hand_rough.png')]); got[base].catch(() => { delete got[base]; }); } return got[base]; }
+    const texture = (T, im, srgb) => { const t = new T.Texture(im); t.flipY = false; t.encoding = srgb ? T.sRGBEncoding : T.LinearEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
+    function load(T, base, opt) { return warm(base).then(([l, r, a, b, c]) => { const tex = { skin: texture(T, a, true), normal: texture(T, b), rough: texture(T, c) }, m = material(T, tex, opt); return { L: make(T, parse(l), m), R: make(T, parse(r), m), material: m, tex }; }); }
+    return { U, BALL, parse, make, material, warm, load };
+  })();
+  /* HAND_STAGE: 소매와, 큐를 둘러싼 두 손의 움직임. 시안판과 게임이 같은 코드를 쓴다.
+   * 길이 단위는 공 지름. 큐 선은 큐 끝 T와, 끝에서 뒤쪽으로 가는 단위벡터 u로 나타낸다 */
+  const HAND_STAGE = (() => {
+    const U = HAND.U, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    const cueR = (s) => s < 0.45 ? 0.104 : 0.104 + (0.15 - 0.104) * clamp((s - 0.45) / 7.15, 0, 1);           // 큐 끝에서 s만큼 뒤의 굵기(게임의 큐와 같은 모양)
+    /* 팔마다 그물 하나: 흰 커프스, 주름진 짙은 소매, 황동 단추. 먼 쪽은 어둠 속으로 사라진다 */
+    function sleeve(T, hand, o) {
+      o = Object.assign({ cuff: 0xe7e2d6, cloth: 0x262b36, button: 0xd9a441, len: 0.40, fade: [0.20, 0.38], seg: 30, bend: 0, bendAt: 0.225 }, o || {});
+      const lin = (h) => new T.Color(h).convertSRGBToLinear(), E = hand.elbow, L = E.length(), u = E.clone().divideScalar(L), m = E.x < 0 ? -1 : 1;
+      const X = new T.Vector3(m, 0, 0); X.addScaledVector(u, -X.dot(u)).normalize(); const Y = new T.Vector3().crossVectors(u, X).multiplyScalar(m), W0 = E.clone().negate();
+      const pos = [], col = [], idx = [], cc = lin(o.cuff), sc = lin(o.cloth), dk = lin(0x050506), c = new T.Color(), p = new T.Vector3();
+      const ang = (s) => o.bend * ease((s - o.bendAt) / 0.11), run = [[0, 0]]; for (let i = 1; i <= 80; i++) { const h = o.len / 80, a = ang((i - 0.5) * h); run.push([run[i - 1][0] + h * Math.cos(a), run[i - 1][1] + h * Math.sin(a)]); }   // 팔의 중심선: 팔뚝을 따라가다가 팔꿈치를 지나면 위로 굽는다
+      const line = (s) => { const f = clamp(s / o.len, 0, 1) * 80, i = Math.min(79, Math.floor(f)), k = f - i; return [run[i][0] + (run[i + 1][0] - run[i][0]) * k, run[i][1] + (run[i + 1][1] - run[i][1]) * k]; };
+      const put = (s, th, rx, ry, k) => { const [a, b] = line(s), g = ang(s), v = ry * Math.sin(th); p.copy(W0).addScaledVector(u, a - v * Math.sin(g)).addScaledVector(Y, b + v * Math.cos(g)).addScaledVector(X, rx * Math.cos(th)); pos.push(p.x, p.y, p.z); col.push(k.r, k.g, k.b); };
+      const tube = (rows, colour, fold) => { const base = pos.length / 3, n = o.seg; rows.forEach(([s, rx, ry, dark]) => { for (let i = 0; i <= n; i++) { const th = i / n * Math.PI * 2, f = fold ? fold(s, th) : 0, fd = 1 - ease((s - o.fade[0]) / (o.fade[1] - o.fade[0])) * 0.96; c.copy(dark ? dk : colour).multiplyScalar(dark ? 1 : fd * (1 - clamp(-f * 26, 0, 0.35))); put(s, th, rx + f, ry + f, c); } });
+        for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < n; i++) { const a = base + r * (n + 1) + i, b = a + n + 1; if (m > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); } };
+      const w = (s, th) => { const g = ease((s - 0.066) / 0.05), e = ease((s - 0.13) / 0.09); return g * (0.0011 * Math.sin(3 * th + s * 95 + 1.3) + 0.0008 * Math.sin(5 * th - s * 140) + e * (0.0021 * Math.sin(2 * th + s * 62) + 0.0015 * Math.sin(th * 4 + s * 118 + 0.7)) + 0.0009 * Math.sin(s * 210 + 2 * Math.sin(th))); };
+      tube([[0.058, 0.0262, 0.0238, 1], [0.0525, 0.0290, 0.0262, 1], [0.0515, 0.0304, 0.0276, 0], [0.053, 0.0310, 0.0282, 0], [0.066, 0.0314, 0.0288, 0], [0.084, 0.0318, 0.0294, 0]], cc, (s, th) => 0.0004 * Math.sin(2 * th + 1));
+      const rows = [[0.074, 0.0320, 0.0296, 1], [0.0668, 0.0345, 0.0322, 1], [0.0655, 0.0362, 0.0340, 0], [0.068, 0.0370, 0.0348, 0]]; for (let s = 0.078; s <= o.len; s += 0.0105) { const k = clamp((s - 0.068) / 0.20, 0, 1); rows.push([s, 0.0370 + 0.0125 * k, 0.0348 + 0.0125 * k, 0]); } tube(rows, sc, w);
+      { const g = new T.SphereGeometry(0.0042, 10, 6), a = g.attributes.position, base = pos.length / 3, bc = lin(o.button), at = W0.clone().addScaledVector(u, 0.0595).addScaledVector(X, -0.0312 * 0.55).addScaledVector(Y, 0.0286 * 0.84); for (let i = 0; i < a.count; i++) { pos.push(at.x + a.getX(i), at.y + a.getY(i), at.z + a.getZ(i)); col.push(bc.r, bc.g, bc.b); } for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); g.dispose(); }
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      { const N = geo.attributes.normal, n = o.seg; let k = 0; for (const rws of [6, rows.length]) { for (let r = 0; r < rws; r++) { const a = k + r * (n + 1), b = a + n, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), q = 1 / Math.hypot(x, y, z); N.setXYZ(a, x * q, y * q, z * q); N.setXYZ(b, x * q, y * q, z * q); } k += rws * (n + 1); } }
+      const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 })); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; hand.bones[hand.ix.elbow].add(mesh); return mesh;
+    }
+    /* 받치는 손. s: {x, z(홈 바로 아래 바닥의 자리), aim, base(바닥 높이), axis(그 자리의 큐 축 높이), r(그 자리의 큐 반지름), plant 0~1(짚은 정도), now,
+     * fore [좌우, 위아래](팔뚝 방향), hang [검지~새끼]: 0 = 바닥에 닿음, 1·2·3 = 너클·가운데·끝 마디부터 레일 밖으로 나감} */
+    const LIFT = [15, -11, -6], HANG = [[-15, -10, -8], [0, -20, -12], [0, 0, -16]], NAMES = ['index', 'middle', 'ring', 'little'];
+    function bridgeHand(T, hand) {
+      const a = hand.blank(), DEG = Math.PI / 180, X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), q = new T.Quaternion(), f = new T.Quaternion(), g = new T.Quaternion(), hg = [0, 0, 0, 0].map(() => [0, 0, 0]);
+      const bone = NAMES.map((n) => [1, 2, 3].map((j) => hand.bones[hand.ix[n + j]]));
+      return { update(s) {
+        const rest = s.axis - s.base - ((s.r || 0.1242) - 0.1242) * 1.3, k = s.plant == null ? 1 : s.plant, br = (Math.sin((s.now || 0) / 900) + 1) * 0.014; hand.bridge(a, rest);
+        if (s.fore) { f.setFromAxisAngle(Y, s.fore[0]).multiply(g.setFromAxisAngle(X, -s.fore[1])); a.fore[0] = f.x; a.fore[1] = f.y; a.fore[2] = f.z; a.fore[3] = f.w; }
+        hand.apply(a);
+        for (let i = 0; i < 4; i++) { const up = clamp(1 - ease(k * 1.4 - i * 0.12) + br, 0, 1), h = (s.hang && s.hang[i]) || 0;            // 자리를 찾는 동안 손가락을 조금 들고, 검지부터 차례로 짚는다
+          for (let j = 0; j < 3; j++) { const want = h ? HANG[h - 1][j] : 0; hg[i][j] += (want - hg[i][j]) * (s.ease == null ? 1 : s.ease); const d = LIFT[j] * up + hg[i][j]; if (Math.abs(d) > 0.01) bone[i][j].quaternion.premultiply(q.setFromAxisAngle(X, d * DEG)); } }
+        hand.group.position.set(s.x, s.base + (1 - ease(k)) * 0.05, s.z); hand.group.rotation.set(0, -s.aim, 0); return rest; } };
+    }
+    /* 쥔 손. s: {tip, u, along(큐 끝에서 쥔 자리까지), pull(공에 닿을 때 0, 끝까지 당기면 2.55), open 0~1(손가락을 푼 정도), x(팔꿈치를 옆으로 뺀 거리)} */
+    function gripHand(T, hand) {
+      const cl = hand.key('grip'), hf = hand.key('grip_half'), op = hand.key('grip_open'), a = hand.blank(), V = T.Vector3, Q = T.Quaternion, X = new V(1, 0, 0), up = new V(0, 1, 0), x = new V(), y = new V(), z = new V(), M = new T.Matrix4(), g = new V(), gq = new Q(), inv = new Q();
+      const L = hand.elbow.length() * U, eh = hand.elbow.clone().normalize(), w0 = new V(), w = new V(), e = new V(), d = new V(), q = new Q(), h = new Q(), f = new Q(), home = new V(), tf = [0, 0, 0, 0, 0];
+      return { update(s) {
+        z.copy(s.u); x.crossVectors(up, z).normalize(); y.crossVectors(z, x); M.makeBasis(x, y, z); gq.setFromRotationMatrix(M); g.copy(s.tip).addScaledVector(z, s.along); hand.group.position.copy(g); hand.group.quaternion.copy(gq);
+        const o = clamp(s.open, 0, 1); for (let i = 0; i < 5; i++) tf[i] = ease(clamp(o * 1.5 - (4 - i) * 0.12, 0, 1));                       // 새끼손가락부터 풀린다
+        const lo = o < 0.5; hand.mix(a, lo ? cl : hf, lo ? hf : op, lo ? o * 2 : o * 2 - 1, tf.map((t) => lo ? clamp(t * 2, 0, 1) : clamp(t * 2 - 1, 0, 1)));
+        const phi = (s.cock == null ? 0.42 : s.cock) * Math.asin(clamp(s.pull * 0.17, -0.9, 0.9)); q.setFromAxisAngle(X, phi);                  // 손목은 팔의 흔들림을 조금만 따라간다
+        w0.fromArray(cl.wrist).applyQuaternion(q); h.fromArray(cl.hand).premultiply(q); w.copy(w0).multiplyScalar(U).applyQuaternion(gq).add(g);
+        home.copy(s.tip).addScaledVector(z, s.along - s.pull);                                                                              // 공에 닿는 순간의 손 자리. 팔꿈치는 늘 그 위에 있다
+        e.set(home.x, 0, home.z).addScaledVector(x, (s.x == null ? 0.35 : s.x)); const dx = e.x - w.x, dz = e.z - w.z; e.y = w.y + Math.sqrt(Math.max(0.2, L * L - dx * dx - dz * dz));
+        inv.copy(gq).conjugate(); d.copy(e).sub(w).normalize().applyQuaternion(inv); const v0 = eh.clone().applyQuaternion(h); f.setFromUnitVectors(v0, d).multiply(h);
+        a.wrist[0] = w0.x; a.wrist[1] = w0.y; a.wrist[2] = w0.z; a.hand = h.toArray(); a.fore = f.toArray(); hand.apply(a); } };
+    }
+    return { sleeve, bridgeHand, gripHand, cueR, ease, clamp };
+  })();
+  /* HAND_SPOT: 이 수구와 겨눔에서 받치는 손을 어디에 놓을 수 있나. 판 좌표(x 0~W, y 0~H, 1 = 공 지름)만으로 셈한다. three.js를 쓰지 않는다 */
+  const HAND_SPOT = (() => {
+    const D = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), DB0 = 2.6, DB1 = 5.8, PULL = 2.55;                                  // PULL: 끝까지 당겼을 때 큐 끝이 물러나는 거리
+    const FORE = []; for (const p of [8, 15, 23, 31]) for (const y of [-24, -34, -16, -46]) FORE.push([y, p]);
+    const lerp = (a, b, k) => a + (b - a) * k;
+    /* 홈 높이에 맞는 손의 몸(구 22개) */
+    function body(fam, rest) { const r = clamp(rest, fam[0].rest, fam[fam.length - 1].rest); let i = 0; while (i < fam.length - 2 && fam[i + 1].rest < r) i++; const a = fam[i], b = fam[i + 1], k = (r - a.rest) / (b.rest - a.rest); return a.body.map((p, j) => [lerp(p[0], b.body[j][0], k), lerp(p[1], b.body[j][1], k), lerp(p[2], b.body[j][2], k), p[3]]); }
+    /* o: { t: {W, H, C, F, top}, c, aim, balls, tipH, back(큐 끝이 공에 닿는 자리), tilt(큐가 레일과 공을 피하는 데 필요한 기울기), fam(받치는 자세들), want(바라는 홈 높이), pockets, keep(지금 자리) } */
+    function find(o) {
+      const { t, c, aim, balls, tipH, back, fam } = o, dx = Math.sin(aim), dy = -Math.cos(aim), rx = -dy, ry = dx, lo = fam[0].rest, hi = fam[fam.length - 1].rest, edge = t.C + t.F;
+      const out = (x, y) => Math.max(-x, x - t.W, -y, y - t.H);                                     // 쿠션 앞선에서 바깥으로 나간 거리(음수면 펠트 위)
+      const at = (db, yw, p) => { const s = Math.sin(yw), k = Math.cos(yw), lx = p[0] * k + p[2] * s, lz = -p[0] * s + p[2] * k; return [c.x - dx * (db + lz) + rx * lx, c.y - dy * (db + lz) + ry * lx]; };
+      const near = balls.filter((b) => Math.hypot(b.x - c.x, b.y - c.y) < 13);
+      const free = (x, y, z, r) => { for (const b of near) { const q = r + 0.47, u = b.x - x, v = b.y - y, w = 0.5 - z; if (u * u + v * v + w * w < q * q) return false; } return true; };
+      const cand = [];
+      for (let db = DB0; db <= DB1 + 1e-6; db += 0.15) {
+        const g = [c.x - dx * db, c.y - dy * db], og = out(g[0], g[1]); if (og > edge + 0.6) break;
+        for (const base of og > -0.9 ? [0, t.top] : [0]) {
+          const own = Math.max(o.tilt, Math.atan((base + lo - tipH) / (db - back))), rest0 = tipH + (db - back) * Math.tan(own) - base; if (rest0 > hi) continue;
+          const rest = Math.max(rest0, Math.min(o.want, rest0 + (db - back) * 0.09)), tilt = Math.atan((base + rest - tipH) / (db - back)); if (tilt > 47 * D || db < back + PULL * Math.cos(tilt) + 0.12) continue;      // 끝까지 당겨도 큐 끝이 손 앞에 남아야 한다
+          const B = body(fam, rest);
+          for (const yw of [0, 9, -9, 18, -18]) {
+            const P = B.map((p) => at(db, yw * D, p)), O = P.map((p) => out(p[0], p[1])); let ok = true, hang = 0;
+            if (base) { const kn = [15, 16, 17, 18].filter((i) => O[i] > 0.05 && O[i] < edge - 0.05).length; ok = kn >= 2 && O[15] > -0.05 && O[19] > 0.1 && O[19] < edge + 0.9 && !(o.pockets || []).some((k) => Math.hypot(k.x - P[19][0], k.y - P[19][1]) < 0.95); for (const i of [1, 2, 3, 4]) if (O[i] < 0.05) hang++; hang += (4 - kn) * 1.5; }
+            else for (let i = 1; i < B.length && ok; i++) if (i !== 5 && i !== 10) ok = O[i] < -(i < 5 ? 0.12 : 0.3) || B[i][1] - B[i][3] * 0.8 > t.top;
+            for (let i = 0; i < B.length && ok; i++) ok = free(P[i][0], P[i][1], B[i][1] + base, B[i][3]);
+            if (!ok) continue;
+            cand.push({ db, base, tilt, rest, yaw: yw * D, hang, wrist: B[21], edge: base ? [2, 3, 4, 5].map((f) => (O[13 + f] < 0.02 ? 1 : O[9 + f] < 0.02 ? 2 : O[4 + f] < 0.02 ? 3 : 0)) : [0, 0, 0, 0], cost: (o.keep && Math.abs(o.keep.db - db) < 0.08 && o.keep.base === base && Math.abs(o.keep.yaw - yw * D) < 0.01 ? -0.5 : 0) + Math.abs(db - (base ? 4.4 : 3.6)) * 0.55 + Math.abs(yw) / 9 * 0.35 + Math.max(0, tilt - o.tilt) / D * 0.10 + Math.max(0, rest - 1.15) * 0.8 + hang * 0.12 });
+          }
+        }
+      }
+      cand.sort((a, b) => a.cost - b.cost); let best = null;
+      for (const s of cand) {
+        if (best && s.cost >= best.cost) break;
+        FORE.forEach(([fy, fp], n) => {
+          const cost = s.cost + n * 0.07; if (best && cost >= best.cost) return; const yw = s.yaw, cp = Math.cos(fp * D), sp = Math.sin(fp * D), w = s.wrist; let ok = true;
+          for (let d = 0.9; d < 6.4 && ok; d += 0.7) { const p = [w[0] + Math.sin(fy * D) * cp * d, w[1] + sp * d, w[2] + Math.cos(fy * D) * cp * d], q = at(s.db, yw, p), r = d < 1 ? 0.45 : Math.min(0.82, 0.58 + d * 0.05), z = p[1] + s.base, ob = out(q[0], q[1]); ok = free(q[0], q[1], z, r) && (ob <= -r * 0.6 || ob > edge + r * 0.4 || z - r * 0.9 > t.top - 0.02) && (s.base || ob > 0 || z - r * 0.92 > -0.06); }
+          if (ok) best = Object.assign({}, s, { cost, fore: [fy * D, fp * D] });
+        });
+      }
+      return best;
+    }
+    return { find, body, DB0, DB1 };
+  })();
+  /* create: 게임의 3D 화면에 손을 붙인다. 겨누는 동안 화면이 큐 선을 물으면 손이 자리를 찾아 짚고, 큐는 그 위로 미끄러진다.
+   * 파일이 안 왔거나 손을 놓을 자리가 없으면 손이 없는 것처럼 답한다 */
+  function create(o) {
+    const { T, scene, table } = o, D = Math.PI / 180, ST = HAND_STAGE, R = 0.5, WANT = { '-1': 0.745, 0: 0.87, 1: 1.06 };
+    const st = { state: 'idle', op: 0, opR: 0, found: 0, finds: 0, ms: 0 }, cur = { db: 4.4, base: 0, yaw: 0, tilt: 0, tipH: R, fy: -24 * D, fp: 8 * D, plant: 0, hang: [0, 0, 0, 0] };
+    let set = null, L = null, Rg = null, sleeves = [], fam = null, spot = null, key = '', findAt = -1e9, aim0 = null, turn = 0, was = false, dead = false;
+    function load() {
+      if (st.state !== 'idle' || dead) return; if (location.protocol === 'file:') { st.state = 'failed'; st.err = 'file'; return; }   // 파일로 바로 연 페이지는 옆 파일을 읽을 수 없다
+      st.state = 'loading'; const t0 = performance.now();
+      HAND.load(T, o.base).then((h) => { if (dead) { drop(h); return; }
+        set = h; h.material.normalScale.set(0.85, 0.85); h.material.color.setRGB(0.80, 0.765, 0.74);   // 램프 바로 아래에서 피부가 하얗게 날아가지 않게 낮춘다
+        scene.add(h.L.group, h.R.group); h.L.group.visible = h.R.group.visible = false; sleeves = [ST.sleeve(T, h.L, { len: 0.6, fade: [0.28, 0.56], bend: 0.55 }), ST.sleeve(T, h.R, { len: 0.46, fade: [0.16, 0.42] })];
+        L = ST.bridgeHand(T, h.L); Rg = ST.gripHand(T, h.R); fam = h.L.family; st.ms = Math.round(performance.now() - t0); st.state = 'ready'; if (o.onReady) o.onReady();
+      }).catch((e) => { st.state = 'failed'; st.err = String(e && e.message || e); });
+    }
+    const drop = (h) => { for (const x of [h.L, h.R]) { scene.remove(x.group); x.mesh.geometry.dispose(); x.mesh.skeleton.dispose(); } h.material.dispose(); Object.values(h.tex).forEach((t) => t.dispose()); };
+    const ready = () => st.state === 'ready' && o.on();
+    function fade(h, sl, v) { const m = set.material, s = sl.material, t = v < 0.999; h.group.visible = v > 0.002; for (const x of [m, s]) { x.transparent = t; x.opacity = v; } }
+    /* 이 겨눔의 큐 선: 큐 기울기와 끝 높이. q: {c, aim, balls, spin, back, tilt(큐가 스스로 필요한 기울기), now, dt, top(위에서 보기)} */
+    function line(q) {
+      const tipH = R + q.spin * 0.22, k = was && !o.reduced() ? 1 - Math.exp(-q.dt * 13) : 1, use = ready() && !q.top;
+      let tilt = q.tilt;
+      if (use) {
+        const id = q.aim.toFixed(4) + '|' + q.c.x.toFixed(3) + '|' + q.c.y.toFixed(3) + '|' + q.spin + '|' + q.balls.length;
+        if (id !== key) { key = id; st.stale = true; }                 // 겨눔·스핀·공 배치가 바뀌면 자리를 다시 찾는다. 끄는 동안에는 0.08초에 한 번만
+        if (aim0 !== null && q.dt > 0) turn += (Math.abs(Math.atan2(Math.sin(q.aim - aim0), Math.cos(q.aim - aim0))) / q.dt - turn) * (1 - Math.exp(-q.dt * 12)); if (q.dt > 0 || aim0 === null) aim0 = q.aim;
+        if (st.stale && q.now - findAt > 80) { findAt = q.now; st.stale = false; spot = HAND_SPOT.find({ t: table, c: q.c, aim: q.aim, balls: q.balls.filter((b) => b.id !== 0), tipH, back: q.back, tilt: q.tilt, fam, want: WANT[q.spin], pockets: o.pockets, keep: spot }); st.finds++; if (spot) st.found++; }
+        if (spot) tilt = Math.max(q.tilt, Math.atan((spot.base + spot.rest - tipH) / (spot.db - q.back)));
+      }
+      cur.tilt += (tilt - cur.tilt) * k; cur.tipH += (tipH - cur.tipH) * k; was = true; return cur;
+    }
+    /* 받치는 손을 큐 선에 놓는다. q: {c, aim, dir {x, z}, back, pull(큐를 따라 물러난 거리, 0 = 공에 닿음), show, now, dt} */
+    function bridge(q) {
+      const show = q.show && ready() && !!spot, v = o.reduced() ? (show ? 1 : 0) : ST.clamp(st.op + (show ? 5 : -4) * q.dt, 0, 1); st.op = v; if (!set) return; fade(set.L, sleeves[0], v); if (!set.L.group.visible) { cur.plant = 0; return; }
+      if (spot && q.show) {
+        const far = Math.abs(spot.db - cur.db) > 0.3 || spot.base !== cur.base || Math.abs(spot.yaw - cur.yaw) > 6 * D, busy = far || turn > 14 * D, calm = o.reduced() || st.op < 0.05;
+        cur.plant = calm ? 1 : ST.clamp(cur.plant + (busy ? -9 : 4) * q.dt, 0, 1);
+        const go = calm ? 1 : cur.plant < 0.35 ? 1 - Math.exp(-q.dt * 14) : far ? 0 : 1 - Math.exp(-q.dt * 5);
+        if (Math.abs(spot.base - cur.base) > 0.001 && go > 0) { cur.base = Math.abs(spot.base - cur.base) < 0.02 || calm ? spot.base : cur.base + (spot.base - cur.base) * go; }
+        for (const [a, b] of [['db', spot.db], ['yaw', spot.yaw], ['fy', spot.fore[0]], ['fp', spot.fore[1]]]) cur[a] += (b - cur[a]) * go; cur.hang = spot.edge;
+      }
+      const ct = Math.cos(cur.tilt), s = (cur.db - q.back) / ct - q.pull, axis = cur.tipH + (cur.db - q.back) * Math.tan(cur.tilt);
+      L.update({ x: q.x - q.dir.x * cur.db, z: q.z - q.dir.z * cur.db, aim: q.aim - cur.yaw, base: cur.base, axis, r: ST.cueR(Math.max(0, s)), plant: cur.plant, now: o.reduced() ? 0 : q.now, fore: [cur.fy, cur.fp], hang: cur.hang, ease: o.reduced() ? 1 : 1 - Math.exp(-q.dt * 12) });
+    }
+    /* 첫 화면: 예비 동작 두 번, 당김, 치기(t = HIT), 따라 나가기. q: {t, c {x, y}, aim, x, z, dir, balls, back, tilt, dt, now} → 큐를 놓을 {tip, u, op} */
+    const TL = [[0, 0.35], [1.05, 0.35], [1.42, 1.3], [1.76, 0.2], [2.12, 1.3], [2.46, 0.2], [2.62, 0.35], [3.2, 2.35], [3.32, 2.35], [3.4, 0], [3.56, -1.2], [4.3, -1.35], [99, -1.35]], HIT = 3.4;
+    let ts = null; const tu = new T.Vector3(), tip = new T.Vector3();
+    function title(q) {
+      if (!ts) { spot = HAND_SPOT.find({ t: table, c: q.c, aim: q.aim, balls: q.balls.filter((b) => b.id !== 0), tipH: R, back: q.back, tilt: q.tilt, fam, want: 0.9, pockets: o.pockets }); if (!spot) return null; ts = spot; Object.assign(cur, { db: spot.db, base: spot.base, yaw: spot.yaw, fy: spot.fore[0], fp: spot.fore[1], hang: spot.edge, tipH: R, tilt: Math.max(q.tilt, spot.tilt), plant: 1 }); }
+      let i = 1; while (i < TL.length - 1 && TL[i][0] < q.t) i++; const [t0, p0] = TL[i - 1], [t1, p1] = TL[i], k = ST.clamp((q.t - t0) / (t1 - t0), 0, 1), pull = p0 + (p1 - p0) * (p1 === 0 ? k * k : p0 === 0 ? 1 - (1 - k) * (1 - k) : ST.ease(k));
+      const ct = Math.cos(cur.tilt), si = Math.sin(cur.tilt), op = 1 - ST.ease((q.t - 4.35) / 0.35); tu.set(-q.dir.x * ct, si, -q.dir.z * ct); tip.set(q.x - q.dir.x * q.back, R, q.z - q.dir.z * q.back).addScaledVector(tu, pull);
+      fade(set.L, sleeves[0], op); fade(set.R, sleeves[1], op); if (op <= 0.002) return { tip, u: tu, op: 0 };
+      const s = (cur.db - q.back) / ct - pull; L.update({ x: q.x - q.dir.x * cur.db, z: q.z - q.dir.z * cur.db, aim: q.aim - cur.yaw, base: cur.base, axis: R + (cur.db - q.back) * Math.tan(cur.tilt), r: ST.cueR(Math.max(0, s)), plant: 1, now: q.now, fore: [cur.fy, cur.fp], hang: cur.hang });
+      Rg.update({ tip, u: tu, along: 12.2, pull, open: ST.ease((pull - 0.5) / 1.9) }); return { tip, u: tu, op };
+    }
+    function titleEnd() { if (ts && set) { fade(set.L, sleeves[0], 0); fade(set.R, sleeves[1], 0); } ts = null; spot = null; key = ''; st.op = 0; cur.plant = 0; aim0 = null; was = false; }
+    function dispose() { dead = true; if (set) { sleeves.forEach((s) => { s.geometry.dispose(); s.material.dispose(); }); drop(set); set = null; } st.state = 'off'; }
+    return { load, line, bridge, title, titleEnd, HIT, ready, dispose, cur, get set() { return set; }, reset() { key = ''; spot = null; aim0 = null; turn = 0; was = false; cur.plant = 0; },
+      info: () => ({ state: st.state, err: st.err || '', shown: +st.op.toFixed(3), plant: +cur.plant.toFixed(3), spot: spot && { db: +spot.db.toFixed(2), base: spot.base, rest: +spot.rest.toFixed(3), yaw: +(spot.yaw / D).toFixed(0), hang: spot.edge }, at: { db: +cur.db.toFixed(3), base: +cur.base.toFixed(3), yaw: +(cur.yaw / D).toFixed(1), fore: [Math.round(cur.fy / D), Math.round(cur.fp / D)] }, tilt: +(cur.tilt / D).toFixed(2), finds: st.finds, found: st.found, ms: st.ms }) };
+  }
+  return { create, warm: () => (location.protocol === 'file:' ? null : HAND.warm('assets/hand/')), HAND, HAND_STAGE, HAND_SPOT };
+})();
+</script>
+<script>
 /* 텐션포켓볼 3D 화면 (VIEW3D) — Three.js r128로 판을 그린다.
  * 화면 층이다. 앱이 넘겨 주는 장면(snap)을 그리기만 하고 게임 상태를 바꾸지 않는다.
  * 접점(VIEW2D와 같다): create(host, opt) → { kind, frame(v, now), pick(cx, cy, balls), toTable(cx, cy), project(id, balls),
@@ -2586,17 +2816,17 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     const pos = new V3(-Math.sin(yaw) * r * TSC, (y - TY0) * TSC, Math.cos(yaw) * r * TSC).sub(tgt).multiplyScalar(fit.f).add(tgt);
     return { pos, tgt, fov: fit.fov, fit };
   }
-  function titleScene(v, tp) {
+  function titleScene(v, tp, tt) {
     if (tp) {
       if (!titleOn) for (const B of Object.values(BALL)) B.mesh.traverse((o) => { if (o.isMesh && o.castShadow) { o.castShadow = false; TSHADOW.push(o); } });
-      const lk = REDUCED && !v.title.motion ? 1 : sm01((v.title.t - 0.4) / 1.8);
+      const lk = REDUCED && !v.title.motion ? 1 : sm01((tt - 0.4) / 1.8);
       key.intensity = KEY_I * lk; lampLevel(lk);
       scene.fog.near = FOG0.near * tp.fit.f; scene.fog.far = FOG0.far * tp.fit.f;
       tray.visible = false;
       if (tp.fit.land) camera.setViewOffset(vw, vh, -0.22 * vw, 0, vw, vh); else camera.setViewOffset(vw, vh, 0, 0.12 * vh, vw, vh);
       titleOn = true;
     } else if (titleOn) {
-      titleOn = false;
+      titleOn = false; titleHandEnd();
       key.intensity = KEY_I; lampLevel(1);
       scene.fog.near = FOG0.near; scene.fog.far = FOG0.far;
       tray.visible = true;
@@ -2757,11 +2987,59 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     for (const f of r.res.final) { const B = BALL[f.id]; if (f.in && !B.drop) setBall(B, f.x, f.y, 1); }
   }
 
+  /* ---------- 손(v2.4): 받치는 손은 겨누는 동안 판이나 레일에 놓이고, 큐는 그 위로 미끄러진다. 쥔 손은 첫 화면에서만 보인다 ---------- */
+  let handOn = opt.hands !== false;
+  const hands = HANDS.create({ T, scene, table: { W, H, C, F, top: RAIL_TOP }, pockets: P.POCKETS.map(([x, y]) => ({ x, y })), base: 'assets/hand/', reduced: () => REDUCED, on: () => handOn && qi > 0,
+    onReady() { const s = hands.set; Object.values(s.tex).forEach((t) => renderer.initTexture(t)); renderer.compile(scene, camera); } });   // 그림과 셰이더를 미리 올려 둔다: 손이 처음 나오는 프레임이 끊기지 않게
+  const TOUCH = R + 0.03;                                       // 큐 끝이 공에 닿는 자리(공 중심에서). 큐 선은 이 점을 지난다
+  const cueAt = (tip, u) => { cue.position.copy(tip); cue.lookAt(tip.clone().add(u)); };
+  /* 첫 화면의 두 손: 손이 0.9초 안에 준비되면 손 인트로(예비 동작 두 번, 치기, 브레이크)를, 아니면 v2.1 인트로를 그대로 보여 준다 */
+  const HT = { mode: '', off: 0, last: -1, res: null, aim: Math.PI - 0.02, c: null, shadow: false };
+  function titleHands(v) {
+    const t = v.title.t, jump = HT.last >= 0 && t - HT.last > 0.9;
+    if (!HT.mode || t < HT.last - 0.3) { titleHandEnd(); sync(v, false); HT.mode = 'wait'; HT.off = 0; HT.c = v.balls.find((b) => b.id === 0); }
+    HT.last = t;
+    if (HT.mode === 'wait') {
+      if ((REDUCED && !v.title.motion) || t > 0.9 || hands.info().state === 'failed') HT.mode = 'plain';
+      else if (hands.ready()) { HT.mode = 'hands'; HT.off = t; HT.res = P.simulate(v.balls, { angle: HT.aim, power: 2.5, spin: 0 }); }   // 게임의 최대 세기보다 센 브레이크. 이 각도와 세기에서는 들어가는 공이 없다
+    } else if (HT.mode === 'hands' && jump && t - HT.off < hands.HIT) { titleHandEnd(); HT.mode = 'plain'; HT.last = t; }   // 눌러서 건너뛰면 끝 장면(도는 카메라)으로
+    return HT.mode === 'hands' ? t - HT.off : t;
+  }
+  function titleHandPose(t) {
+    const fit = titleFit(), dir = new V3(Math.sin(HT.aim), 0, -Math.cos(HT.aim)), right = new V3(-dir.z, 0, dir.x), c = toW(HT.c.x, HT.c.y, 0), at = (x, y, z) => c.clone().addScaledVector(right, x).addScaledVector(dir, -z).setY(y);
+    /* 수구, 받치는 손, 쥔 손이 글 상자를 뺀 자리(세로: 위쪽, 가로: 오른쪽)에 모두 들어오게 거리와 바라보는 곳을 맞춘다 */
+    const k = sm01(t / 3.4), yaw = (-153 + 4 * k) * DEG, pit = (17 + 1.5 * k) * DEG, ty = Math.tan(fit.fov / 2 * DEG), tx = ty * vw / vh, ct = Math.cos(hands.cur.tilt), si = Math.sin(hands.cur.tilt);
+    const see = [[0, R, 0, 0.62], [-1.3, 1.4, 4.4, 0.7], [0.2, R + 13.3 * si + 1.5, TOUCH + 13.3 * ct, 1.1], [0, R + 11.8 * si, TOUCH + 11.8 * ct, 0.5]].map(([x, y, z, r]) => [at(x, y, z), r]), box = fit.land ? [0.2, 0.96, -0.94, 0.92] : [-0.92, 0.95, Math.max(-0.5, 1 - 2 * (vh - 226) / vh), 0.92], off = fit.land ? [0.44, 0] : [0, 0.24];
+    const back = at(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), Math.cos(yaw) * Math.cos(pit)).sub(at(0, 0, 0)), rx = new V3().crossVectors(new V3(0, 1, 0), back).normalize(), ry = new V3().crossVectors(back, rx), g0 = at(0.1, 1.9, 5.2), q = new V3(); let d = 15;
+    for (let n = 0; n < 7; n++) {
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const [p, r] of see) { q.copy(p).sub(g0); const w = Math.max(1, d - q.dot(back)), a = q.dot(rx) / (w * tx) + off[0], b = q.dot(ry) / (w * ty) + off[1], ra = r / (w * tx), rb = r / (w * ty); x0 = Math.min(x0, a - ra); x1 = Math.max(x1, a + ra); y0 = Math.min(y0, b - rb); y1 = Math.max(y1, b + rb); }
+      g0.addScaledVector(rx, ((x0 + x1) - (box[0] + box[1])) / 2 * d * tx).addScaledVector(ry, ((y0 + y1) - (box[2] + box[3])) / 2 * d * ty); d = clamp(d * Math.max((x1 - x0) / (box[1] - box[0]), (y1 - y0) / (box[3] - box[2])), 9, 60);
+    }
+    const p0 = g0.clone().addScaledVector(back, d * (1.05 - 0.05 * k)), e = sm01((t - 3.48) / 2.2);
+    if (e <= 0) return { pos: p0, tgt: g0, fov: fit.fov, fit };
+    const b = titlePose(Math.max(TCAM.end, t), true), y0 = Math.atan2(-p0.x, p0.z), r0 = Math.hypot(p0.x, p0.z), y1 = Math.atan2(-b.pos.x, b.pos.z), r1 = Math.hypot(b.pos.x, b.pos.z); let dy = y1 - y0; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+    const y = y0 + dy * e, r = r0 + (r1 - r0) * e; return { pos: new V3(-Math.sin(y) * r, p0.y + (b.pos.y - p0.y) * e, Math.cos(y) * r), tgt: g0.lerp(b.tgt, e), fov: fit.fov, fit };
+  }
+  const cueShadow = (on) => { if (HT.shadow !== on) { HT.shadow = on; BALL[0].mesh.traverse((o) => { if (o.isMesh) o.castShadow = on; }); } };   // 첫 화면에서는 공 그림자를 끄는데, 손이 나오는 동안만 수구 그림자를 켠다
+  const FILL0 = { p: fill.position.clone(), t: fill.target.position.clone(), i: fill.intensity };
+  function titleHandScene(v, t, now, dt) {   // 손·큐·브레이크. 카메라가 떠난 뒤에는 흩어진 공 둘레를 돈다
+    const c = toW(HT.c.x, HT.c.y, R), dir = { x: Math.sin(HT.aim), z: -Math.cos(HT.aim) }, lk = sm01((t - 0.4) / 1.8), away = sm01((t - 3.6) / 1.6);
+    fill.position.set(c.x + 7, 9, c.z + 9).lerp(FILL0.p, away); fill.target.position.set(c.x - dir.x * 6, 1.5, c.z - dir.z * 6).lerp(FILL0.t, away); fill.intensity = FILL0.i * (1.5 + (1 - 1.5) * away) * lk;
+    cueShadow(t < 4.4);
+    const h = hands.title({ t, c: HT.c, aim: HT.aim, x: c.x, z: c.z, dir, balls: v.balls, back: TOUCH, tilt: cueTilt(HT.c, dir.x, dir.z, TOUCH, R), dt, now });
+    if (h && h.op > 0) { cueAt(h.tip, h.u); cue.material.opacity = h.op; cue.visible = true; } else cue.visible = false;
+    const s = t - hands.HIT, f = (s < 0.12 ? s : 0.12 + (s - 0.12) * 0.45) * 60; if (f <= 0) return;   // 맞는 순간부터는 느린 화면: 카메라가 돌아왔을 때도 공이 흩어지고 있다
+    const r = HT.res, n = r.N, fr = r.frames, q = Math.min(f, r.nF - 1), a = Math.floor(q), b = Math.min(a + 1, r.nF - 1), k = q - a;
+    r.ids.forEach((id, i) => { const x0 = fr[(a * n + i) * 2], y0 = fr[(a * n + i) * 2 + 1]; setBall(BALL[id], x0 + (fr[(b * n + i) * 2] - x0) * k, y0 + (fr[(b * n + i) * 2 + 1] - y0) * k, 1); });
+  }
+  function titleHandEnd() { if (HT.mode === 'hands') { hands.titleEnd(); fill.position.copy(FILL0.p); fill.target.position.copy(FILL0.t); fill.intensity = FILL0.i; cueShadow(false); } HT.mode = ''; HT.last = -1; }
+
   /* ---------- 조준 그림·고리·큐 ---------- */
   const ringMesh = (r0, r1, col, op) => { const g = new T.RingGeometry(r0, r1, 48); g.rotateX(-Math.PI / 2); const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: lin(col), transparent: true, opacity: op, depthWrite: false, fog: false })); m.renderOrder = 3; m.visible = false; scene.add(m); return m; };
   const callRings = [0, 1, 2, 3].map(() => ringMesh(0.8, 0.94, 0xf2d58a, 0.95));
   const focusRings = [0, 1, 2].map(() => ringMesh(0.98, 1.1, 0xe0b04a, 0.9));
   const atBall = (m, b) => { m.visible = !!b; if (b) m.position.set(wx(b.x), 0.022, wz(b.y)); };
+  let handLast = null;
   function drawAim(v, now, dt) {
     const c = BALL[0], idle = phase === 'idle';
     const aiming = v.mode === 'play' && idle && c.on && !c.hold;
@@ -2785,13 +3063,15 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
       const dir = new V3(Math.sin(ang), 0, -Math.cos(ang));
       const base = 0.35 + pw * 2.2;
       const pull = striking ? base * (1 - ease(clamp((v.shot.t + LEAD) / LEAD, 0, 1))) : base;
-      const back = R + 0.03 + pull, tipH = R + sp * 0.22;
-      if (aiming) { rig.cueTilt = cueTilt(c, dir.x, dir.z, back, tipH); rig.cueBack = back; }
-      const tip = toW(c.x, c.y, tipH).addScaledVector(dir, -back);
-      cue.position.copy(tip); cue.lookAt(tip.clone().add(new V3(-dir.x, Math.tan(rig.cueTilt), -dir.z)));
+      const cw = toW(c.x, c.y), hs = { c, aim: ang, x: cw.x, z: cw.z, dir, back: TOUCH, pull, show: rig.cam === 'cue', now, dt };
+      if (aiming) { hands.line({ c, aim: ang, balls: live, spin: sp, back: TOUCH, tilt: cueTilt(c, dir.x, dir.z, TOUCH, R + sp * 0.22), now, dt, top: rig.cam !== 'cue' }); rig.cueTilt = hands.cur.tilt; rig.cueBack = TOUCH; }
+      const ct = Math.cos(rig.cueTilt), u = new V3(-dir.x * ct, Math.sin(rig.cueTilt), -dir.z * ct);
+      cueAt(cw.setY(hands.cur.tipH).addScaledVector(dir, -TOUCH).addScaledVector(u, pull), u);
       cue.material.opacity = 1; cue.visible = true;
-    } else if (cue.visible) {
-      cue.material.opacity = Math.max(0, cue.material.opacity - dt * 4); if (cue.material.opacity <= 0) cue.visible = false;
+      handLast = hs; hands.bridge(hs);
+    } else {
+      if (cue.visible) { cue.material.opacity = Math.max(0, cue.material.opacity - dt * 4); if (cue.material.opacity <= 0) cue.visible = false; }
+      if (handLast) { hands.bridge(Object.assign(handLast, { show: false, now, dt })); if (!hands.set || !hands.set.L.group.visible) { handLast = null; hands.reset(); } }   // 공이 구르면 큐와 함께 사라진다
     }
     const called = aiming ? v.called : null;
     callRings.forEach((m, i) => {
@@ -2815,6 +3095,7 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     if (q.shadow) { key.shadow.mapSize.set(q.shadow, q.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
     dust.userData.on = q.dust;
     scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+    if (handOn && qi > 0) hands.load();                          // 화질 「절약」에서는 손을 불러오지도 그리지도 않는다
     resize();
   }
   function resize() {
@@ -2856,17 +3137,17 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     if (phase === 'face' && !tweens.length) phase = 'idle';
     if (ph0 !== phase || hadRun !== !!run) { dlog.push([Math.round(now), ph0 + '>' + phase, v.mode, v.shot ? +v.shot.t.toFixed(3) : null, tweens.length]); if (dlog.length > 80) dlog.shift(); }
     // 카메라
-    const tp = v.title ? titlePose(v.title.t, v.title.motion) : null, pose = tp || wantPose(v);   // 첫 화면: 인트로 자세를 그대로 쓴다(매끄럽게 따라가지 않는다)
+    const tt = v.title ? titleHands(v) : 0, th = !!v.title && HT.mode === 'hands', tp = th ? titleHandPose(tt) : v.title ? titlePose(v.title.t, v.title.motion) : null, pose = tp || wantPose(v);   // 첫 화면: 인트로 자세를 그대로 쓴다(매끄럽게 따라가지 않는다)
     const k = tp || rig.cut || REDUCED ? 1 : 1 - Math.exp(-dt * (v.mode === 'play' && phase === 'idle' ? 6 : 3.2));
     rig.pos.lerp(pose.pos, k); rig.tgt.lerp(pose.tgt, k); rig.fov += (pose.fov - rig.fov) * k; rig.cut = false;
     rig.gap = rig.pos.distanceTo(pose.pos) + rig.tgt.distanceTo(pose.tgt) + Math.abs(rig.fov - pose.fov) * 0.1;
     camera.position.copy(rig.pos); camera.lookAt(rig.tgt);
     if (Math.abs(camera.fov - rig.fov) > 0.01) { camera.fov = rig.fov; camera.updateProjectionMatrix(); }
-    titleScene(v, tp);
+    titleScene(v, tp, tt);
     const high = camera.position.y > 8.6 && !tp;
     lamp.visible = !high; dust.visible = !high && dust.userData.on !== false;
     drawAim(v, now, dt);
-    if (tp) titleCueStick(v.title.t, v.title.motion);
+    if (th) titleHandScene(v, tt, now, dt); else if (tp) titleCueStick(v.title.t, v.title.motion);
     // 접지 그림자
     for (let n = 0; n <= 15; n++) {
       const B = BALL[n], show = B.mesh.visible && B.mesh.position.y > -0.2 && B.mesh.position.y < 1.2 && Math.abs(B.mesh.position.z) < H / 2 + 0.5;
@@ -2949,11 +3230,12 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
       scale: d.length ? Math.min(...d) : 0, diam: d.length ? [Math.min(...d), Math.max(...d)] : [0, 0],
       ema: stats.ema, playEma: stats.playEma, calls: stats.calls, tris: stats.tris, frames: stats.frames, zooms: stats.zooms, shots: stats.shots,
       tray: tray3.stack ? ROLES.map((r) => (tray3.stack.roles[r] ? tray3.stack.roles[r].label + (tray3.stack.roles[r].n ? '#' + tray3.stack.roles[r].n : '') : '')) : [],
-      balls, reduced: REDUCED, title: titleOn, key: key.intensity, fogNear: scene.fog.near, cue: cue.visible ? +cue.material.opacity.toFixed(3) : 0,
+      balls, reduced: REDUCED, title: titleOn, hand: Object.assign(hands.info(), { on: handOn && qi > 0, title: HT.mode, tilt: rig.cueTilt / DEG, camY: camera.position.y }), key: key.intensity, fogNear: scene.fog.near, cue: cue.visible ? +cue.material.opacity.toFixed(3) : 0,
       camPos: [camera.position.x, camera.position.y, camera.position.z].map((x) => +x.toFixed(3)),
     };
   }
   function dispose() {
+    hands.dispose();
     disposed = true;
     if (ro) ro.disconnect(); else removeEventListener('resize', resize);
     if (RMQ.removeEventListener) RMQ.removeEventListener('change', onRMQ); else if (RMQ.removeListener) RMQ.removeListener(onRMQ);
@@ -2974,6 +3256,8 @@ function tween(dur, step, done) { const t = { t0: performance.now(), dur: REDUCE
     drag: () => (rig.cam === 'cue' ? 'rotate' : 'point'),
     quality: () => ({ name: QUAL[qi].name, index: qi }),
     cycleQuality() { qi = (qi + 1) % QUAL.length; applyQuality(); return qi; },
+    hands: () => ({ on: handOn, can: qi > 0 && hands.info().state !== 'failed' }),
+    setHands(on) { handOn = !!on; if (handOn && qi > 0) hands.load(); },
     tune(o) { Object.assign(TUNE, o || {}); rig.cut = true; return Object.assign({}, TUNE); },
     debugLog: () => dlog.slice(),
     diamOf(id) { const B = BALL[id]; return B && B.on ? 2 * radiusPx(B.mesh.position) : 0; },
@@ -3210,7 +3494,7 @@ const VIEW2D = (() => {
  * 화면 층이다. 엔진(TP·FLOW·SEEDS·PHYS)을 읽기만 하고 게임 상태·소리·저장을 건드리지 않는다.
  * 이론 표를 손으로 적지 않는다: 음 이름·역할·어보이드·스핀 결과·안내 글은 모두 엔진이 계산한 값을 쓴다.
  * 접점: html(env) → { nav, html, figs }(DOM 없이 글자만 만든다), mount(host, navHost, env) → 글을 넣고 눌러 보는 삽화의 단추를 잇는다.
- * env = { TP, FLOW, SEEDS, PHYS, COLORS }. 삽화는 모두 인라인 SVG이고 이모지·그림 파일·바깥 주소가 없다.
+ * env = { TP, FLOW, SEEDS, PHYS, COLORS }. 삽화는 모두 인라인 SVG이고 이모지·바깥 주소가 없다. 그림 파일은 큐를 잡은 두 손 사진(f-hands) 하나만 쓰고, 파일이 없으면 그 삽화를 감춘다.
  */
 const RULEBOOK = (() => {
   'use strict';
@@ -4171,6 +4455,17 @@ const RULEBOOK = (() => {
       cap: '3D 화면에서만 시점 단추가 보여요. 단추에 적힌 글자가 누르면 가는 시점이에요. 「큐 뒤」에서는 판을 좌우로 끌면 겨눔이 돌아가요.' };
   };
 
+  // 게임의 손 에셋을 찍은 사진(960×400, 같은 주소의 파일). 왼쪽 반은 받치는 손, 오른쪽 반은 쥔 손
+  FG['f-hands'] = () => {
+    const X = 6, Y = 6, W = VBW - 12, H0 = W * 400 / 960, gx = X + W * 0.178, gy = Y + H0 * 0.35;
+    let s = el('image', { href: 'assets/hand/hand_howto.png', x: X, y: Y, width: W, height: f1(H0) });
+    s += rect(X, Y, W, H0, { fill: 'none', stroke: K.soft, 'stroke-width': 1.2 }) + line(X + W / 2, Y, X + W / 2, Y + H0, { stroke: K.soft, 'stroke-width': 1.2 });
+    s += circ(gx, gy, 12, { fill: 'none', stroke: K.brass, 'stroke-width': 2 }) + line(gx + 11, gy - 6, gx + 34, gy - 18, { stroke: K.brass, 'stroke-width': 1.6 }) + txt(gx + 38, gy - 21, '홈', { s: 13.5, w: 800, f: K.ink });
+    s += txt(X + W / 4, Y + H0 + 16, '왼손: 큐를 받쳐요', { s: 12.5, w: 700, a: 'middle', f: K.brass }) + txt(X + W * 3 / 4, Y + H0 + 16, '오른손: 큐를 쥐어요', { s: 12.5, w: 700, a: 'middle', f: K.brass });
+    return { t: '큐를 잡은 두 손', h: 148, label: '큐를 잡은 두 손 사진. 왼손은 판에 놓여 엄지와 검지 사이의 홈으로 큐를 받치고, 오른손은 큐의 뒤쪽을 감아쥐어요', body: s,
+      cap: '큐는 왼손의 홈 위로 미끄러져요. 오른손이 뒤로 갔다가 앞으로 나가면서 수구를 쳐요.' };
+  };
+
   /* ================= 11장 부르기와 치기 ================= */
   FG['f-callflow'] = () => {
     const mx = 58, mw = 96, bx = 210, bw = 128;
@@ -4506,7 +4801,11 @@ const RULEBOOK = (() => {
       + P('너무 조금 당기고 놓으면 「취소」가 되어 치지 않아요. 그때는 안내 줄이 「세기가 약해서 치지 않았어요」 하고 알려 줘요.')
       + H4('3D 시점')
       + P('3D 화면에서는 시점 단추가 보여요. 단추에 적힌 글이 누르면 가는 시점이에요.')
-      + F('f-cam'));
+      + F('f-cam')
+      + H4('큐를 잡은 손')
+      + P('큐는 두 손으로 다뤄요. 왼손은 판이나 나무 테두리에 놓여 엄지와 검지 사이의 홈으로 큐를 받치고, 오른손은 큐의 뒤쪽을 쥐어요.')
+      + F('f-hands')
+      + P('3D의 「큐 뒤」에서는 받치는 왼손이 보여요. 수구 바로 뒤에 공이 있어 손을 놓을 자리가 없으면 큐만 보여요. 손을 안 보고 싶으면 지도에서 「손 보기」를 꺼요.'));
 
     /* ---------- 11장 ---------- */
     chapter('c11', '부르기', '부르기와 치기', '먼저 부르고, 맞는 부름이면 쳐요. 놓쳐도 벌점은 없어요.',
@@ -4551,7 +4850,7 @@ const RULEBOOK = (() => {
         B('보조선 켬·끔') + ' 겨눌 때 보조선을 보일지 정해요.',
         B('배경 화음 켜기·끄기') + ' 임무를 푸는 동안 판 뒤로 화음을 낮게 깔아요.',
         B('소리 켜기·끄기') + ' 소리 단추가 오른쪽 열에 없을 때, 곧 3D 화면이거나 화면이 낮을 때 여기서 켜고 꺼요.',
-        B('3D 보기 켬·끔') + ' 판을 3D 화면으로 볼지 2D 화면으로 볼지 정해요. 3D에서는 「화질」 단추도 나타나요.',
+        B('3D 보기 켬·끔') + ' 판을 3D 화면으로 볼지 2D 화면으로 볼지 정해요. 3D에서는 「화질」과 「손 보기」 단추도 나타나요.',
         B('기록 지우기') + ' 누르면 「기록을 모두 지울까요?」 하고 한 번 더 물어요. 「지우기」를 눌러야 지워져요.',
       ])
       + H4('이 책을 쓰는 법')
@@ -4586,6 +4885,7 @@ const RULEBOOK = (() => {
     const r = html(env);
     host.innerHTML = r.html;
     navHost.innerHTML = r.nav;
+    host.querySelectorAll('.rbfig image').forEach((im) => im.addEventListener('error', () => { im.closest('.rbfig').hidden = true; }));   // 사진 파일이 없으면 그 삽화를 감춘다
     const state = {};
     Object.keys(LIVE).forEach((id) => { state[id] = Object.assign({}, LIVE[id].init); });
     const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -5299,8 +5599,8 @@ function finishMission() {
 const host = document.querySelector('.play');
 const VIEW_KEY = 'tpb_view_v1';   /* 보기 설정은 저장 파일(tpb_save_v1, version 1)과 따로 둔다 */
 const viewPref = (() => {
-  const d = { view: '3d', cam: 'cue', q: -1 };
-  try { const o = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { view: o.view === '2d' ? '2d' : '3d', cam: o.cam === 'top' ? 'top' : 'cue', q: [0, 1, 2].includes(o.q) ? o.q : -1 }; } catch (e) { return d; }
+  const d = { view: '3d', cam: 'cue', q: -1, h: 1 };
+  try { const o = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { view: o.view === '2d' ? '2d' : '3d', cam: o.cam === 'top' ? 'top' : 'cue', q: [0, 1, 2].includes(o.q) ? o.q : -1, h: o.h === 0 ? 0 : 1 }; } catch (e) { return d; }
 })();
 const saveViewPref = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(viewPref)); } catch (e) { /* 메모리에만 둔다 */ } };
 let VIEW = null;
@@ -5325,7 +5625,7 @@ function snap() {
 const TTL = { hold: 0.3, fade: 1.1, reveal: 1.2, end: 3.4, wait: 2500, late: 5 };
 const TITLE = { on: !TEST && !/^#d[1-7]$/.test(FIRST), t0: null, from: performance.now(), veil: -1, shown: false, land: null,
   cOff: 0, was3d: false, skipped: false, motion: false, kind: '', paint: '', stage: null, sk: '' };
-const BUILD = 'v2.3';
+const BUILD = 'v2.4';
 const TITLE_MODEL = { title: true };
 // 꼭짓점 1번, 셋째 줄 가운데 8번. dir이 +1이면 줄이 아래(+y)로, −1이면 위로 쌓인다.
 const titleRack = (apexY, dir, cueY) => {
@@ -5427,7 +5727,7 @@ function useView(kind) {
       if (!window.THREE) throw new Error('THREE');
       if (!VIEW3D.available()) throw new Error('WebGL');
       VIEW = VIEW3D.create(host, {
-        colors: COLORS, font: FONT, cam: viewPref.cam, quality: viewPref.q,
+        colors: COLORS, font: FONT, cam: viewPref.cam, quality: viewPref.q, hands: viewPref.h === 1,
         onLost: () => { viewNote = '3D 그림이 멈춰서 2D로 바꿨어요.'; useView('2d'); renderMap(); },
       });
       viewNote = '';
@@ -5449,6 +5749,7 @@ const whenIdle = (fn) => { const w = () => (S.mode === 'rolling' ? setTimeout(w,
 /* Three.js는 async로 불러온다. 불러오는 동안은 2D다(처음 화면은 지도가 판을 덮고 있다). 다 불러오면 굴리는 중이 아닐 때 3D로 바꾼다. */
 let threeState = window.THREE ? 'ok' : 'loading';
 function bootView() {
+  if (viewPref.view === '3d' && viewPref.h === 1 && viewPref.q !== 0 && threeState !== 'fail') HANDS.warm();   // 손 파일은 three.js를 기다리지 않고 함께 받는다
   if (threeState === 'loading') {
     const tag = document.getElementById('three-js');
     tag.addEventListener('load', () => { threeState = 'ok'; if (viewPref.view === '3d') whenIdle(() => { useView('3d'); renderMap(); }); });
@@ -5756,10 +6057,14 @@ function renderMap() {
   const vq = VIEW && VIEW.kind === '3d' ? VIEW.quality() : null;
   $('btn-quality').hidden = !vq;
   if (vq) $('btn-quality').textContent = '화질 ' + vq.name;
+  const vh = vq && VIEW.hands();   /* 손은 화질 「절약」이거나 파일이 없으면 고를 수 없다 */
+  $('btn-hand').hidden = !vh || !vh.can;
+  $('btn-hand').setAttribute('aria-pressed', String(viewPref.h === 1));
+  $('btn-hand').textContent = viewPref.h === 1 ? '손 보기 켬' : '손 보기 끔';
   $('view-note').hidden = !viewNote;
   $('view-note').textContent = viewNote;
   const vs = VIEW ? VIEW.info() : null;   /* 폰에서 잴 값: 겨누고 굴리는 동안의 프레임 간격(ms)과 그리기 수 */
-  $('view-stat').textContent = vs && vs.kind === '3d' ? '3D · 화질 ' + vs.quality + ' · 그리기 ' + vs.calls + ' · 프레임 ' + vs.playEma.toFixed(1) + 'ms' : '2D 화면';
+  $('view-stat').textContent = vs && vs.kind === '3d' ? '3D · 화질 ' + vs.quality + ' · 그리기 ' + vs.calls + ' · 프레임 ' + vs.playEma.toFixed(1) + 'ms · 손 ' + (!vs.hand.on ? '끔' : vs.hand.state === 'ready' ? '켬' : vs.hand.state === 'loading' ? '불러오는 중' : '없음') : '2D 화면';
   $('btn-open').hidden = !TEST;
   $('btn-open').setAttribute('aria-pressed', String(S.openAll));
   $('btn-open').textContent = S.openAll ? '모든 단 열림' : '모든 단 열기';
@@ -5922,6 +6227,7 @@ $('btn-bgm').addEventListener('click', () => { A.bgm = !A.bgm; SAVE = STORE.setS
 $('btn-open').addEventListener('click', () => { S.openAll = !S.openAll; renderMap(); });
 $('btn-view').addEventListener('click', () => { viewPref.view = viewPref.view === '3d' ? '2d' : '3d'; saveViewPref(); useView(viewPref.view); renderMap(); });
 $('btn-quality').addEventListener('click', () => { if (VIEW && VIEW.kind === '3d') { viewPref.q = VIEW.cycleQuality(); saveViewPref(); renderMap(); } });
+$('btn-hand').addEventListener('click', () => { viewPref.h = viewPref.h === 1 ? 0 : 1; saveViewPref(); if (VIEW && VIEW.kind === '3d') VIEW.setHands(viewPref.h === 1); renderMap(); });
 $('btn-wipe').addEventListener('click', () => { askWipe(true); $('btn-wipe-no').focus(); });
 $('btn-wipe-no').addEventListener('click', () => { askWipe(false); $('btn-wipe').focus(); });
 $('btn-wipe-yes').addEventListener('click', () => {
