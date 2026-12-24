@@ -2588,7 +2588,7 @@ const lamp = new T.Group(); lamp.position.y = 9.6; scene.add(lamp);
   const inner = new T.MeshBasicMaterial({ color: new T.Color(1.7, 1.42, 1.05), side: T.BackSide, fog: false });
   const bulbM = new T.MeshBasicMaterial({ color: new T.Color(4.2, 3.5, 2.6), fog: false });
   lamp.add(new T.Mesh(new T.BoxGeometry(0.34, 0.26, 12.6), brass));
-  const prof = [new V2(0.3, 0.42), new V2(0.4, 0.3), new V2(0.9, -0.05), new V2(1.42, -0.46), new V2(1.5, -0.52)];
+  const prof = [new V2(0.3, 0.42), new V2(0.4, 0.3), new V2(0.9, -0.05), new V2(1.42, -0.46), new V2(1.5, -0.52)].reverse();   // 아래에서 위로: 면이 바깥을 봐서 초록 에나멜이 바깥, 빛나는 쪽이 안에 온다
   for (const z of [-4.6, 0, 4.6]) {
     const o = new T.Mesh(new T.LatheGeometry(prof, 36), enamel); o.position.z = z; lamp.add(o);
     const i = new T.Mesh(new T.LatheGeometry(prof.map((v) => new V2(v.x * 0.97, v.y - 0.01)), 36), inner); i.position.z = z; lamp.add(i);
