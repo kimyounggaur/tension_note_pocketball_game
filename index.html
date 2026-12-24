@@ -2558,6 +2558,7 @@ const FELT = region(true), RIM = region(false);
   const floor = new T.Mesh(new T.PlaneGeometry(96, 96), new T.MeshStandardMaterial({ map: floorTex, color: lin(0x9a8070), roughness: 0.72 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR_Y; floor.receiveShadow = true; scene.add(floor);
   const room = new T.Mesh(new T.BoxGeometry(76, 32, 76), new T.MeshStandardMaterial({ map: wallTex, color: lin(0x9c8574), roughness: 0.85, side: T.BackSide }));
+  room.geometry.setIndex([...room.geometry.index.array].filter((_, i) => i < 18 || i > 23));   // 밑면은 바닥 판과 높이가 같아 겹쳐 그리면 줄무늬가 생긴다
   room.position.y = FLOOR_Y + 16; scene.add(room);
   const bar = new T.Mesh(new T.BoxGeometry(28, 4, 2.6), new T.MeshStandardMaterial({ map: woodTex, color: lin(0x6a5546), roughness: 0.5 }));
   bar.position.set(0, FLOOR_Y + 2, -33); scene.add(bar);
